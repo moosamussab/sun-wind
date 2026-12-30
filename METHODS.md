@@ -16,7 +16,8 @@
 ## Methods
 
 - **Sun position:** NOAA solar position equations (declination, equation of time, hour angle).
-- **Sun hours:** each surface is split into a grid of points; a ray is cast to the sun for each time step (15 min for a day, hourly on the 15th of each month for seasons/year). Unblocked steps count. Glass does not block sun. BVH ray tests (three-mesh-bvh).
+- **Direct sun now (Sun tab):** for the time on the slider, one ray per surface point is cast towards the sun. Points facing away, shaded, or in sun are coloured; sun points are brighter the more head-on the sun hits (cosine of the angle). Glass does not block sun.
+- **Sun hours:** (the live build-up option sums the 15-minute steps up to the time on the slider) each surface is split into a grid of points; a ray is cast to the sun for each time step (15 min for a day, hourly on the 15th of each month for seasons/year). Unblocked steps count. Glass does not block sun. BVH ray tests (three-mesh-bvh).
 - **Radiation:** direct (DNI × cos incidence, × 0.6 through glass) + diffuse (DHI × sky view factor from 20 cosine-weighted rays, isotropic sky) + reflected (GHI × 0.25 × non-sky view).
 - **Wind 3D:** lattice Boltzmann (D3Q15) with Smagorinsky LES on the GPU (WebGL2). Voxelised buildings (glass solid, openings open). Inflow u(z) = U10 (z/10 m)^0.22; ground no-slip, top free-slip, periodic sides, open outflow. Season wind = prevailing sector of the climate data.
 - **Wind quick 2D:** D2Q9 on one horizontal slice.

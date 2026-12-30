@@ -278,6 +278,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <div class="sec-body">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-mode="sun" aria-selected="true">Sun</button>
+        <button type="button" role="tab" data-mode="hours" aria-selected="false">Sun hours</button>
         <button type="button" role="tab" data-mode="rad" aria-selected="false">Radiation</button>
         <button type="button" role="tab" data-mode="wind" aria-selected="false">Wind</button>
       </div>
@@ -295,7 +296,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         </div>
       </div>
 
-      <div class="pane on" data-pane="sun">
+      <div id="timeBlock" class="pane on">
         <label for="time">Time: <output id="timeOut">09:00</output>
           <input type="range" id="time" min="5.5" max="19" step="0.05" value="9">
         </label>
@@ -303,7 +304,15 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <button type="button" id="play" class="ghost">Play day</button>
           <label class="inline" for="sunpath"><input type="checkbox" id="sunpath" checked> Sun path diagram</label>
         </div>
+      </div>
+
+      <div class="pane on" data-pane="sun">
+        <label class="inline" for="sunlit"><input type="checkbox" id="sunlit" checked> Highlight surfaces in direct sun</label>
         <dl class="readout" id="sunReadout"></dl>
+        <p class="hint">Shows which surfaces the sun is hitting right now, inside and out. Brighter orange = the sun hits the surface more head-on. Sun through glass counts. Move the time or press Play day to watch it change.</p>
+      </div>
+
+      <div class="pane" data-pane="hours">
         <label for="periodH">Sun hours period<select id="periodH" class="period"></select></label>
         <button type="button" class="run" id="runH">Calculate sun hours</button>
         <div id="showHoursRow" hidden>
@@ -313,7 +322,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           </label>
           <p class="hint" id="hoursViewHint" hidden>The live build-up works for a single day: set the period to "Selected day" and calculate again.</p>
         </div>
-        <p class="hint">Counts the hours each surface gets direct sun, inside and out, allowing for shading from the building itself and its neighbours. Sun through glass counts; the time slider still moves the sun on the diagram.</p>
+        <p class="hint">Counts the hours each surface gets direct sun, inside and out, allowing for shading from the building itself and its neighbours. Sun through glass counts.</p>
       </div>
 
       <div class="pane" data-pane="rad">
@@ -1145,8 +1154,9 @@ async function runSun(kind) {
   refreshMode();
 }
 // which stored result the current tab shows (the Sun tab shows sun hours)
-const resKey = m => m === 'sun' ? 'hours' : m;
-const showingResult = () => S.mode === 'sun' ? (results.hours && $('showHours').checked ? results.hours : null) : S.mode === 'rad' ? results.rad : null;
+const showingResult = () => S.mode === 'hours' ? (results.hours && $('showHours').checked ? results.hours : null) : S.mode === 'rad' ? results.rad : null;
+const sunlitActive = () => S.mode === 'sun' && $('sunlit').checked && !!samples && !!bvh;
+const timeMode = m => m === 'sun' || m === 'hours';
 
 /* ================= coloring & legend ================= */
 const _col = new THREE.Color();
@@ -1167,12 +1177,55 @@ function liveHours(res) {
   for (let i = 0; i < N; i++) { const b = i * (nS + 1); v[i] = (res.cum[b + k0] + fr * (res.cum[b + k0 + 1] - res.cum[b + k0])) * res.dt; }
   return v;
 }
-const liveActive = () => S.mode === 'sun' && results.hours && results.hours.cum && $('showHours').checked && $('hoursView').value === 'live';
+const liveActive = () => S.mode === 'hours' && results.hours && results.hours.cum && $('showHours').checked && $('hoursView').value === 'live';
 function paintLive() {
   const res = results.hours;
   if (res.lo == null) { const [lo, hi] = autoRange(res.vals); res.lo = S.legendMin != null ? S.legendMin : lo; res.hi = S.legendMax != null ? S.legendMax : hi; }
   paintColors(liveHours(res), res.lo, res.hi);
   drawLegend('Direct sun hours so far today', 'h', res.lo, res.hi);
+}
+// live highlight of surfaces in direct sun at the current time
+let litCost = 0, litLast = 0, litTimer = 0;
+function paintSunlit() {
+  if (!sunlitActive()) return;
+  const now = performance.now();
+  if (now - litLast < litCost * 1.5) { clearTimeout(litTimer); litTimer = setTimeout(paintSunlit, litCost * 1.5); return; }
+  const t0 = now;
+  const sp = sunPos(doyOf(S.month, S.day), S.hour), up = sp.alt > 0, [sx, sy, sz] = sp.v;
+  const { nb, N, P, Nr, area } = samples, hid = samples.hidden, arr = anaMesh.geometry.attributes.color.array;
+  const dk = isDark();
+  const away = dk ? [70, 70, 76] : [200, 196, 196], shade = dk ? [48, 52, 66] : [150, 160, 182];
+  const gAway = dk ? [52, 52, 56] : [222, 216, 212], gShade = dk ? [36, 38, 48] : [160, 168, 186], gLit = dk ? [104, 100, 98] : [238, 230, 222];
+  const ga = groundAlpha();
+  let litA = 0, totA = 0;
+  for (let i = 0; i < N; i++) {
+    const g = i >= nb;
+    if (!g && hid && hid[i]) { setTriColor(arr, i, 205, 205, 200); continue; }
+    const nx = Nr[i * 3], ny = Nr[i * 3 + 1], nz = Nr[i * 3 + 2];
+    const c = up ? nx * sx + ny * sy + nz * sz : -1;
+    let col;
+    if (c <= 0.0005) col = g ? gAway : away;
+    else if (occluded(P[i * 3] + nx * eps, P[i * 3 + 1] + ny * eps, P[i * 3 + 2] + nz * eps, sx, sy, sz)) col = g ? gShade : shade;
+    else if (g) col = gLit;
+    else {
+      const k = 0.35 + 0.65 * c; // brighter when the sun hits head-on
+      col = [Math.round(255 * (0.9 + 0.1 * k)), Math.round(236 - 90 * k), Math.round(170 - 120 * k)];
+      litA += area[i];
+    }
+    if (!g) totA += area[i];
+    if (g) { const t = nb + (i - nb) * 2; setTriColor(arr, t, col[0], col[1], col[2], ga); setTriColor(arr, t + 1, col[0], col[1], col[2], ga); }
+    else setTriColor(arr, i, col[0], col[1], col[2]);
+  }
+  anaMesh.geometry.attributes.color.needsUpdate = true;
+  const sw = (c) => `rgb(${c.join(',')})`;
+  const L = $('legend');
+  L.innerHTML = `<div class="ttl">Direct sun now <span style="color:var(--muted)">${fmtT(S.hour)}</span></div><div class="key">`
+    + `<i style="background:rgb(255,146,50)"></i>In direct sun, head-on<i style="background:rgb(246,203,128)"></i>In direct sun, at an angle`
+    + `<i style="background:${sw(shade)}"></i>Shaded by the building or neighbours`
+    + `<i style="background:${sw(away)}"></i>Facing away from the sun</div>`;
+  L.style.display = 'block';
+  clearStats(up ? `${Math.round(100 * litA / (totA || 1))}% of the building's surface area is in direct sun at ${fmtT(S.hour)}.` : 'The sun is below the horizon.');
+  litLast = performance.now(); litCost = Math.min(400, litLast - t0);
 }
 function paintColors(vals, lo, hi) {
   const { nb, N } = samples, arr = anaMesh.geometry.attributes.color.array;
@@ -2096,11 +2149,12 @@ function updateSun() {
   }
   const st = sunTimes(doy);
   $('timeOut').textContent = fmtT(S.hour);
-  $('clock').hidden = S.mode !== 'sun';
+  $('clock').hidden = !timeMode(S.mode);
   $('clockT').textContent = fmtT(S.hour);
   $('clockBar').style.width = (Math.max(0, Math.min(1, (S.hour - st.rise) / ((st.set - st.rise) || 1))) * 100).toFixed(1) + '%';
   $('clockS').textContent = liveActive() ? `sun hours so far · ${S.day} ${MONTHS[S.month - 1]}` : `sunrise ${fmtT(st.rise)} · sunset ${fmtT(st.set)}`;
   if (liveActive() && anaMesh && anaMesh.visible) paintLive();
+  if (sunlitActive()) paintSunlit();
   $('sunReadout').innerHTML = `<dt>Altitude</dt><dd>${sp.alt.toFixed(1)}°${up ? '' : ' (below horizon)'}</dd><dt>Azimuth</dt><dd>${sp.az.toFixed(1)}° from north</dd><dt>Sunrise</dt><dd>${fmtT(st.rise)}</dd><dt>Solar noon</dt><dd>${fmtT(st.noon)} · ${st.maxAlt.toFixed(1)}° high, sun to the ${sunPos(doy, st.noon).az > 90 && sunPos(doy, st.noon).az < 270 ? 'south' : 'north'}</dd><dt>Sunset</dt><dd>${fmtT(st.set)}</dd>`;
   updateInfo(sp);
 }
@@ -2108,7 +2162,7 @@ function updateInfo(sp) {
   sp = sp || sunPos(doyOf(S.month, S.day), S.hour);
   const ns = S.lat >= 0 ? 'N' : 'S';
   let line2 = '';
-  if (S.mode === 'sun') { const r = showingResult(); line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az` + (r ? `<br>${r.title} · ${r.label}` : ''); }
+  if (timeMode(S.mode)) { const r = showingResult(); line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az` + (r ? `<br>${r.title} · ${r.label}` : ''); }
   else if (S.mode === 'wind') line2 = W ? `Wind from ${Math.round(W.from)}° at ${W.speed} m/s · plane at ${W.h} m` : 'Wind: press Run';
   else { const r = results[S.mode]; line2 = r ? `${r.title} · ${r.label}` : 'Press Calculate to run'; }
   $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}` + (ctx.mesh ? '<br><span style="color:var(--muted)">Context © ' + ctx.credit + '</span>' : '');
@@ -2118,28 +2172,30 @@ function refreshMode() {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
   document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('on', p.dataset.pane === m));
   $('dateBlock').classList.toggle('on', m !== 'wind');
-  const showRes = showingResult();
-  if (modelMesh) modelMesh.visible = !(showRes || m === 'wind');
-  if (glassMesh) glassMesh.visible = !showRes;
-  if (anaMesh) anaMesh.visible = !!(showRes || (m === 'wind' && W));
+  $('timeBlock').classList.toggle('on', timeMode(m));
+  const showRes = showingResult(), lit = sunlitActive();
+  if (modelMesh) modelMesh.visible = !(showRes || lit || m === 'wind');
+  if (glassMesh) glassMesh.visible = !(showRes || lit);
+  if (anaMesh) anaMesh.visible = !!(showRes || lit || (m === 'wind' && W));
   if (m === 'wind' && !W && modelMesh) modelMesh.visible = true;
-  if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || (m === 'wind' && W)); }
+  if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || lit || (m === 'wind' && W)); }
   scene.background = map.on ? null : new THREE.Color(TH().bg);
   if (windMesh && windMesh.material) windMesh.material.opacity = map.on ? 0.82 : 0.96;
-  if (sunPathGroup) sunPathGroup.visible = m === 'sun' && $('sunpath').checked;
-  sunLight.castShadow = m === 'sun';
+  if (sunPathGroup) sunPathGroup.visible = timeMode(m) && $('sunpath').checked;
+  sunLight.castShadow = m === 'sun' && !lit;
   if (m !== 'wind') { if (windMesh) windMesh.visible = false; if (windPart) windPart.visible = false; }
   else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; apply3DView(); }
   if (showRes) { paintResult(showRes); if (liveActive()) paintLive(); }
+  else if (lit) { litLast = 0; paintSunlit(); }
   else if (m === 'wind' && W) {
     paintFacadesWind();
     drawLegend('Wind speed', 'm/s', 0, W.Uh * 1.5, '<div class="key"><i style="background:rgb(205,79,46)"></i>Windward façade<i style="background:rgb(236,232,224)"></i>Side / sheltered<i style="background:rgb(72,116,178)"></i>Leeward (suction)</div>');
   } else {
     hideLegend();
-    clearStats(m === 'sun' ? 'Calculate sun hours, radiation or wind to see results by surface.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
+    clearStats(timeMode(m) ? 'Calculate sun hours to see how long each surface gets direct sun.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
   }
-  $('clock').hidden = m !== 'sun';
-  if (m === 'sun') updateSun();
+  $('clock').hidden = !timeMode(m);
+  if (timeMode(m)) updateSun();
   updateInfo();
 }
 
@@ -2340,6 +2396,7 @@ $('play').onclick = () => { playing = !playing; $('play').textContent = playing 
 $('sunpath').onchange = refreshMode;
 $('runH').onclick = () => runSun('hours');
 $('showHours').onchange = refreshMode;
+$('sunlit').onchange = refreshMode;
 $('hoursView').onchange = () => {
   const ok = results.hours && results.hours.cum;
   $('hoursViewHint').hidden = ok || $('hoursView').value !== 'live';
@@ -2917,7 +2974,7 @@ $('themeBtn').textContent = isDark() ? 'Light mode' : 'Dark mode';
 function loop() {
   requestAnimationFrame(loop);
   if (!map.on) controls.update();
-  if (playing && S.mode === 'sun') {
+  if (playing && timeMode(S.mode)) {
     const st = sunTimes(doyOf(S.month, S.day));
     S.hour += 0.03; if (S.hour > st.set) S.hour = st.rise;
     $('time').value = S.hour; updateSun();

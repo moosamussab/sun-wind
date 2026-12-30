@@ -13,14 +13,15 @@ Sun, shadow, solar radiation and wind analysis for building designs, in the brow
 - **Glass vs openings:** glass (detected from material names or transparency) lets sun in but blocks wind; open openings let both through, so sun and wind are analysed inside the building too. A section cut shows the interior.
 - **Sun:** live shadows, sun path diagram, equinox and solstice dates.
 - **Sun hours** (in the Sun tab, with the sun path) **and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.
-- **Wind:** 2D flow at pedestrian height, simulated on the graphics card over the whole neighbourhood (up to ~1 million cells), with Maldives monsoon presets (Iruvai / Hulhangu) or wind from an EPW file.
+- **Wind (3D):** full 3D flow simulated on the graphics card over the whole neighbourhood, with a wind profile that grows with height; air passes over roofs and through openings on every floor. Live slice-height slider and a vertical section along the wind.
+- **Wind (quick 2D):** one horizontal slice, works on phones, with Maldives monsoon presets (Iruvai / Hulhangu) or wind from an EPW file.
 - **Export:** titled image with legend and north arrow.
 
 ## How it works
 - Climate: real hourly weather for the site, fetched automatically from Open-Meteo (ERA5 reanalysis, last 5 full years, averaged by month and hour); or an EPW file; or a built-in clear-sky model. Weather data by Open-Meteo.com (CC BY 4.0), Copernicus ERA5.
 - Sun position: NOAA solar position equations.
 - Sun hours and radiation: BVH-accelerated ray casting (three-mesh-bvh); isotropic sky; clear-sky model or EPW weather data.
-- Wind: 2D lattice Boltzmann (D2Q9) with a Smagorinsky turbulence model, run on the GPU (WebGL2); CPU fallback. Indicative only, not a substitute for 3D CFD.
+- Wind: 3D lattice Boltzmann (D3Q15) or quick 2D (D2Q9), both with a Smagorinsky turbulence model on the GPU (WebGL2); power-law wind profile inflow, free-slip top, no-slip ground. Indicative CFD for comparing design options; not validated against measurements.
 - Map: CesiumJS with Esri World Imagery; optional Google Photorealistic 3D Tiles with a Cesium ion token.
 
 Building outlines © OpenStreetMap contributors (ODbL), Overture Maps Foundation.

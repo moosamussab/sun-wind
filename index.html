@@ -313,16 +313,28 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="wspd">Speed (m/s)<input id="wspd" type="number" min="0.5" max="30" step="0.1"></label>
           <label for="wh">Height (m)<input id="wh" type="number" min="0.3" step="0.1" value="1.5"></label>
         </div>
+        <label for="wmode">Simulation
+          <select id="wmode"><option value="3d">3D: flow over roofs, through every floor (laptop)</option><option value="2d">Quick 2D: one horizontal slice (phones too)</option></select>
+        </label>
         <label for="wres">Detail
           <select id="wres"><option value="fast">Fast (coarser cells, quicker to settle)</option><option value="detail">Detailed (finer cells, slower)</option></select>
         </label>
+        <div id="w3dCtl" class="pane">
+          <label for="wslice">Slice height: <output id="wsliceOut">1.5 m</output>
+            <input type="range" id="wslice" min="0.5" max="60" step="0.5" value="1.5">
+          </label>
+          <label class="inline" for="wcut"><input type="checkbox" id="wcut" checked> Cut the model at the slice (see inside)</label>
+          <label for="wview">Show
+            <select id="wview"><option value="both">Horizontal slice + vertical section</option><option value="h">Horizontal slice only</option><option value="v">Vertical section only</option></select>
+          </label>
+        </div>
         <canvas id="rose" width="440" height="440" aria-label="Wind rose for the selected season"></canvas>
         <button type="button" class="run" id="runW">Run wind simulation</button>
         <div class="row">
           <label class="inline" for="wAvg"><input type="checkbox" id="wAvg"> Time-averaged</label>
           <label class="inline" for="wPart"><input type="checkbox" id="wPart" checked> Flow particles</label>
         </div>
-        <p class="hint">Indicative 2D flow at the chosen height, for comparing massing and openings early in design. It is not a substitute for full 3D CFD.</p>
+        <p class="hint" id="wHint">3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. Drag the slice height to look at ground, upper floors or roof level, live. Indicative CFD for comparing options early in design.</p>
       </div>
       </div>
     </section>
@@ -1184,6 +1196,11 @@ function drawRose(w) {
 }
 
 function setupWind() {
+  if ($('wmode').value === '3d') {
+    if (gpu3dOK()) { setupWind3D(); return; }
+    toast('3D wind needs a graphics card with WebGL2 float support, so the quick 2D simulation is used.');
+    $('wmode').value = '2d'; syncWindUI();
+  }
   const { from, speed, h } = windParams();
   const toB = (from + 180) * D2R;
   const fx = Math.sin(toB), fz = -Math.cos(toB);
@@ -1311,6 +1328,7 @@ function lbmStep() {
 }
 function windFrame() {
   if (!W) return;
+  if (W.gpu3d) { gpu3dFrame(); return; }
   if (W.gpu) { gpuWindFrame(); return; }
   if (W.running) {
     const t0 = performance.now();
@@ -1534,14 +1552,14 @@ function setupWindGPU(g) {
   disposeObj(windMesh); disposeObj(windPart);
   windMesh = new THREE.Mesh(mkPlane(y), show); windMesh.renderOrder = 2; scene.add(windMesh);
   // particles drawn on a canvas laid over the flow
-  const pc = document.createElement('canvas'); pc.width = sx * 3; pc.height = sy * 3;
+  const ps = Math.max(3, Math.ceil(1400 / sx)), pc = document.createElement('canvas'); pc.width = sx * ps; pc.height = sy * ps;
   const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
   windPart = new THREE.Mesh(mkPlane(y + 0.03), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   windPart.renderOrder = 3; scene.add(windPart);
   const NP = 2200;
   W = {
     gpu: true, nx, ny, dx: g.dx, solid, u0, rt, avg, down, mask, simScene, quad, cam, sim, avgMat, downMat, show, ds, sx, sy,
-    read: new Float32Array(sx * sy * 4), pc, ptex, ppx: new Float32Array(NP), ppy: new Float32Array(NP), page: new Float32Array(NP),
+    read: new Float32Array(sx * sy * 4), pc, ps, ptex, ppx: new Float32Array(NP), ppy: new Float32Array(NP), page: new Float32Array(NP),
     cur: 0, acur: 0, steps: 0, nAvg: 0, spf: 8, frames: 0, lastT: performance.now(), tAvgMs: 16,
     fx: g.fx, fz: g.fz, px: g.px, pz: g.pz, Ox: g.Ox, Oz: g.Oz, L: g.L, Wdom: g.Wdom, D: g.D, speed: g.speed, h: g.h, from: g.from,
     zone: { i0: Math.floor(g.zone.i0 / ds), i1: Math.ceil(g.zone.i1 / ds), j0: Math.floor(g.zone.j0 / ds), j1: Math.ceil(g.zone.j1 / ds) },
@@ -1612,7 +1630,7 @@ function gpuParticles() {
   const w = W, x = w.pc.getContext('2d');
   if (!$('wPart').checked) { x.clearRect(0, 0, w.pc.width, w.pc.height); w.ptex.needsUpdate = true; return; }
   x.globalCompositeOperation = 'destination-out'; x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, 0, w.pc.width, w.pc.height);
-  x.globalCompositeOperation = 'source-over'; x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 1.2; x.beginPath();
+  x.globalCompositeOperation = 'source-over'; x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = Math.max(1.2, w.ps / 3); x.beginPath();
   const adv = w.running ? Math.max(2, w.spf) / w.ds : 0, H = w.pc.height;
   for (let p = 0; p < w.ppx.length; p++) {
     const px = w.ppx[p], py = w.ppy[p], k = ((py | 0) * w.sx + (px | 0)) * 4;
@@ -1620,7 +1638,7 @@ function gpuParticles() {
     w.page[p]++;
     const kn = ((ny | 0) * w.sx + (nx | 0)) * 4;
     if (nx < 0 || nx >= w.sx - 1 || ny < 0 || ny >= w.sy - 1 || w.read[kn + 2] > 0.5 || w.page[p] > 240) { gpuRespawn(p, Math.random() < 0.6); continue; }
-    x.moveTo(px * 3, H - py * 3); x.lineTo(nx * 3, H - ny * 3);
+    x.moveTo(px * w.ps, H - py * w.ps); x.lineTo(nx * w.ps, H - ny * w.ps);
     w.ppx[p] = nx; w.ppy[p] = ny;
   }
   x.stroke(); w.ptex.needsUpdate = true;
@@ -1650,8 +1668,337 @@ function disposeWindGPU() {
   w.sim.dispose(); w.avgMat.dispose(); w.downMat.dispose(); w.show.dispose(); w.ptex.dispose(); w.quad.geometry.dispose();
 }
 
+
+/* ================= 3D wind on the graphics card (D3Q15 lattice Boltzmann, Smagorinsky LES) ================= */
+function gpu3dOK() {
+  if (!gpuWindOK()) return false;
+  try { return renderer.getContext().getParameter(renderer.getContext().MAX_DRAW_BUFFERS) >= 4; } catch (e) { return false; }
+}
+const ATL = `
+uniform ivec3 N; uniform int TX;
+ivec2 atl(ivec3 c) { return ivec2(c.x + (c.z % TX) * N.x, c.y + (c.z / TX) * N.y); }`;
+const L3_FS = `precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D t0, t1, t2, t3, tMask;
+uniform float u0, zRef, alpha, tau0, cs2; uniform int init;
+${ATL}
+layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; layout(location = 3) out vec4 o3;
+const ivec3 E[15] = ivec3[15](ivec3(0,0,0), ivec3(1,0,0), ivec3(-1,0,0), ivec3(0,1,0), ivec3(0,-1,0), ivec3(0,0,1), ivec3(0,0,-1),
+  ivec3(1,1,1), ivec3(-1,-1,-1), ivec3(1,1,-1), ivec3(-1,-1,1), ivec3(1,-1,1), ivec3(-1,1,-1), ivec3(-1,1,1), ivec3(1,-1,-1));
+const float WT[15] = float[15](2.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/72.0, 1.0/72.0, 1.0/72.0, 1.0/72.0, 1.0/72.0, 1.0/72.0, 1.0/72.0, 1.0/72.0);
+const int OPP[15] = int[15](0, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14, 13);
+const int MZ[15] = int[15](0, 1, 2, 3, 4, 6, 5, 9, 10, 7, 8, 14, 13, 12, 11);   // mirror in z (free-slip top)
+float getF(ivec3 c, int k) {
+  ivec2 t = atl(c);
+  if (k < 4) return texelFetch(t0, t, 0)[k];
+  if (k < 8) return texelFetch(t1, t, 0)[k - 4];
+  if (k < 12) return texelFetch(t2, t, 0)[k - 8];
+  return texelFetch(t3, t, 0)[k - 12];
+}
+bool solid(ivec3 c) { return texelFetch(tMask, atl(c), 0).r > 0.5; }
+float feq(int k, float rho, vec3 u) { float eu = dot(vec3(E[k]), u); return WT[k] * rho * (1.0 + 3.0 * eu + 4.5 * eu * eu - 1.5 * dot(u, u)); }
+vec3 uin(int z) { return vec3(u0 * pow(max((float(z) + 0.5) / zRef, 0.05), alpha), 0.0, 0.0); }
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  int tx = p.x / N.x, ty = p.y / N.y;
+  ivec3 c = ivec3(p.x - tx * N.x, p.y - ty * N.y, ty * TX + tx);
+  if (c.z >= N.z) { o0 = vec4(0.0); o1 = vec4(0.0); o2 = vec4(0.0); o3 = vec4(0.0); return; }
+  float f[15];
+  if (init == 1 || c.x == 0) {
+    vec3 u = uin(c.z);
+    for (int k = 0; k < 15; k++) f[k] = feq(k, 1.0, u);
+    o0 = vec4(f[0], f[1], f[2], f[3]); o1 = vec4(f[4], f[5], f[6], f[7]); o2 = vec4(f[8], f[9], f[10], f[11]); o3 = vec4(f[12], f[13], f[14], length(u));
+    return;
+  }
+  if (solid(c)) { o0 = vec4(0.0); o1 = vec4(0.0); o2 = vec4(0.0); o3 = vec4(0.0); return; }
+  for (int k = 0; k < 15; k++) {
+    ivec3 s = c - E[k];
+    s.y = (s.y + N.y) % N.y;
+    if (s.z < 0) f[k] = getF(c, OPP[k]);                 // ground: no-slip
+    else if (s.z >= N.z) f[k] = getF(c, MZ[k]);          // top: free slip
+    else if (s.x < 0) f[k] = feq(k, 1.0, uin(c.z));      // inflow: wind profile
+    else if (s.x >= N.x) f[k] = getF(c, k);              // outflow
+    else if (solid(s)) f[k] = getF(c, OPP[k]);           // building: bounce-back
+    else f[k] = getF(s, k);
+  }
+  float rho = 0.0; vec3 u = vec3(0.0);
+  for (int k = 0; k < 15; k++) { rho += f[k]; u += f[k] * vec3(E[k]); }
+  u /= rho;
+  float sp = length(u); if (sp > 0.25) u *= 0.25 / sp;
+  float fe[15]; float pxx = 0.0, pyy = 0.0, pzz = 0.0, pxy = 0.0, pxz = 0.0, pyz = 0.0;
+  for (int k = 0; k < 15; k++) {
+    fe[k] = feq(k, rho, u);
+    float d = f[k] - fe[k]; vec3 e = vec3(E[k]);
+    pxx += d * e.x * e.x; pyy += d * e.y * e.y; pzz += d * e.z * e.z; pxy += d * e.x * e.y; pxz += d * e.x * e.z; pyz += d * e.y * e.z;
+  }
+  float Q = sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz));
+  float tau = 0.5 * (tau0 + sqrt(tau0 * tau0 + 18.0 * 1.41421356 * cs2 * Q / rho));
+  for (int k = 0; k < 15; k++) f[k] -= (f[k] - fe[k]) / tau;
+  o0 = vec4(f[0], f[1], f[2], f[3]); o1 = vec4(f[4], f[5], f[6], f[7]); o2 = vec4(f[8], f[9], f[10], f[11]); o3 = vec4(f[12], f[13], f[14], length(u));
+}`;
+const L3_AVG = `precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D t3, tPrev; out vec4 o;
+void main(){ ivec2 c = ivec2(gl_FragCoord.xy); o = vec4(texelFetch(tPrev, c, 0).r + texelFetch(t3, c, 0).w, 0.0, 0.0, 1.0); }`;
+// coarse copy of one horizontal layer: (ux, uy, solid, speed) for particles and stats
+const L3_DOWN = `precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D t0, t1, t2, t3, tMask, tAvg; uniform int ds, layer; uniform float avgN;
+${ATL}
+out vec4 o;
+void main(){
+  ivec2 q = ivec2(gl_FragCoord.xy) * ds + ds / 2;
+  ivec2 t = atl(ivec3(q.x, q.y, layer));
+  vec4 a = texelFetch(t0, t, 0), b = texelFetch(t1, t, 0), c = texelFetch(t2, t, 0), d = texelFetch(t3, t, 0);
+  float rho = a.x + a.y + a.z + a.w + b.x + b.y + b.z + b.w + c.x + c.y + c.z + c.w + d.x + d.y + d.z;
+  // f1=a.y f2=a.z f3=a.w f4=b.x f7=b.w f8=c.x f9=c.y f10=c.z f11=c.w f12=d.x f13=d.y f14=d.z
+  float sx = a.y - a.z + b.w - c.x + c.y - c.z + c.w - d.x - d.y + d.z;
+  float sy = a.w - b.x + b.w - c.x + c.y - c.z - c.w + d.x + d.y - d.z;
+  float sol = texelFetch(tMask, t, 0).r;
+  float spd = avgN > 0.0 ? texelFetch(tAvg, t, 0).r / avgN : d.w;
+  o = sol > 0.5 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(sx / rho, sy / rho, 0.0, spd);
+}`;
+const L3_SHOW_VS = `in vec3 position; in vec2 uv; uniform mat4 projectionMatrix, modelViewMatrix; out vec2 vUv;
+void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// mode 0: horizontal slice at 'layer' (uv = x, y); mode 1: vertical section at row 'row' (uv = x, z)
+const L3_SHOW_FS = `precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D t3, tMask, tAvg; uniform int layer, row, mode; uniform float u0, avgN, opacity, vmax; uniform vec3 pal[10];
+${ATL}
+in vec2 vUv; out vec4 col;
+ivec3 cellAt(int i, int j) { return mode == 0 ? ivec3(i, (j + N.y) % N.y, layer) : ivec3(i, row, j); }
+void main(){
+  ivec2 R = mode == 0 ? N.xy : N.xz;
+  vec2 g = vUv * vec2(R) - 0.5; ivec2 i0 = ivec2(floor(g)); vec2 fr = g - vec2(i0);
+  float sum = 0.0, wsum = 0.0;
+  for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) {
+    int ii = clamp(i0.x + a, 0, R.x - 1), jj = mode == 0 ? i0.y + b : clamp(i0.y + b, 0, R.y - 1);
+    ivec2 t = atl(cellAt(ii, jj));
+    float w = (a == 0 ? 1.0 - fr.x : fr.x) * (b == 0 ? 1.0 - fr.y : fr.y);
+    if (texelFetch(tMask, t, 0).r < 0.5) { sum += w * (avgN > 0.0 ? texelFetch(tAvg, t, 0).r / avgN : texelFetch(t3, t, 0).w); wsum += w; }
+  }
+  if (wsum < 0.15) discard;
+  float s = clamp(sum / wsum / u0 / vmax, 0.0, 1.0) * 9.0; int i = int(min(floor(s), 8.0)); float f = s - float(i);
+  vec3 c = vec3(0.0);
+  for (int k = 0; k < 9; k++) if (k == i) c = mix(pal[k], pal[k + 1], f);
+  col = vec4(c, opacity);
+}`;
+function windGeom3D(wp) {
+  // same horizontal framing as the 2D solver, plus a height that clears the tallest nearby building
+  const { from, speed } = wp;
+  const toB = (from + 180) * D2R, fx = Math.sin(toB), fz = -Math.cos(toB);
+  const phi = Math.atan2(-fz, fx), px = -Math.sin(phi), pz = -Math.cos(phi);
+  const sz = new THREE.Vector3(); bounds.getSize(sz);
+  const D = Math.max(8, Math.hypot(sz.x, sz.z));
+  const hasCtx = !!(ctx.use && ctx.mesh);
+  let L, Wd, shift;
+  if (hasCtx) { const span = Math.max(D * 2.5, 2 * (ctx.radius || 120) + 40); L = span * 1.2; Wd = span; shift = 0.05; }
+  else { L = D * 5; Wd = D * 3; shift = 0.15; }
+  let top = sz.y;
+  if (hasCtx) { ctx.mesh.geometry.computeBoundingBox(); top = Math.max(top, ctx.mesh.geometry.boundingBox.max.y); }
+  const Hd = Math.min(160, Math.max(30, top * 3));
+  const budget = $('wres').value === 'detail' ? 1.6e6 : 6.5e5;
+  let dx = Math.max(0.5, Math.cbrt(L * Wd * Hd / budget));
+  const maxTex = Math.min(8192, renderer.capabilities.maxTextureSize || 4096);
+  let nx, ny, nz, TX, TY;
+  for (let tries = 0; tries < 12; tries++) {
+    nx = Math.max(16, Math.round(L / dx)); ny = Math.max(16, Math.round(Wd / dx)); nz = Math.max(8, Math.round(Hd / dx));
+    let best = null;
+    for (let t = 1; t <= nz; t++) { const ty = Math.ceil(nz / t), w = nx * t, h = ny * ty; if (w <= maxTex && h <= maxTex && (!best || Math.max(w, h) < best[2])) best = [t, ty, Math.max(w, h)]; }
+    if (best) { TX = best[0]; TY = best[1]; break; }
+    dx *= 1.2;
+  }
+  if (!TX) return null;
+  const Wdom = ny * dx, Ldom = nx * dx;
+  const Cx = fx * Ldom * shift, Cz = fz * Ldom * shift;
+  const Ox = Cx - fx * Ldom / 2 - px * Wdom / 2, Oz = Cz - fz * Ldom / 2 - pz * Wdom / 2;
+  const bi = ((0 - Ox) * fx + (0 - Oz) * fz) / dx, bj = ((0 - Ox) * px + (0 - Oz) * pz) / dx;
+  return { fx, fz, px, pz, Ox, Oz, L: Ldom, Wdom, Hd: nz * dx, D, nx, ny, nz, dx, TX, TY, bi, bj, speed, from };
+}
+function voxelize3D(g) {
+  const { nx, ny, nz, dx, TX, fx, fz, px, pz, Ox, Oz } = g;
+  const W2 = nx * TX, H2 = ny * g.TY, data = new Uint8Array(W2 * H2 * 4);
+  const ray = new THREE.Ray(), B = bvhWind || bvh;
+  for (let k = 0; k < nz; k++) {
+    const y = (k + 0.5) * dx, ox = (k % TX) * nx, oy = Math.floor(k / TX) * ny;
+    for (let j = 0; j < ny; j++) {
+      ray.origin.set(Ox + px * (j + 0.5) * dx - fx, y, Oz + pz * (j + 0.5) * dx - fz); ray.direction.set(fx, 0, fz);
+      const hits = B.raycast(ray, THREE.DoubleSide).map(o => o.distance - 1).sort((a, b) => a - b);
+      if (!hits.length) continue;
+      const row = (oy + j) * W2 + ox;
+      for (const d of hits) { const i = Math.floor(d / dx); if (i >= 0 && i < nx) data[(row + i) * 4] = 255; }
+      for (let q = 0; q + 1 < hits.length; q += 2) {
+        const i0 = Math.max(0, Math.floor(hits[q] / dx)), i1 = Math.min(nx - 1, Math.floor(hits[q + 1] / dx));
+        for (let i = i0; i <= i1; i++) data[(row + i) * 4] = 255;
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(data, W2, H2, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
+  return tex;
+}
+function setupWind3D() {
+  const wp = windParams();
+  const g = windGeom3D(wp);
+  if (!g) { toast('The 3D wind area is too large for this graphics card. Try a smaller radius or the quick 2D simulation.'); return; }
+  const { nx, ny, nz, dx, TX, TY } = g;
+  const W2 = nx * TX, H2 = ny * TY;
+  const mask = voxelize3D(g);
+  const rtOpts = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false };
+  const rt = [new THREE.WebGLMultipleRenderTargets(W2, H2, 4, rtOpts), new THREE.WebGLMultipleRenderTargets(W2, H2, 4, rtOpts)];
+  const avg = [new THREE.WebGLRenderTarget(W2, H2, rtOpts), new THREE.WebGLRenderTarget(W2, H2, rtOpts)];
+  const ds = Math.max(1, Math.ceil(Math.max(nx, ny) / 320)), sx = Math.floor(nx / ds), sy = Math.floor(ny / ds);
+  const down = new THREE.WebGLRenderTarget(sx, sy, rtOpts);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), simScene = new THREE.Scene(); simScene.add(quad);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const VS = LBM_VS.replace('#version 300 es\n', '');
+  const Nv = new THREE.Vector3(nx, ny, nz);
+  const u0 = 0.08, zRef = 10 / dx;
+  const raw = (fs, uniforms) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms });
+  const sim = raw(L3_FS, { t0: { value: null }, t1: { value: null }, t2: { value: null }, t3: { value: null }, tMask: { value: mask }, N: { value: Nv }, TX: { value: TX }, u0: { value: u0 }, zRef: { value: zRef }, alpha: { value: 0.22 }, tau0: { value: 0.505 }, cs2: { value: 0.16 * 0.16 }, init: { value: 1 } });
+  const avgMat = raw(L3_AVG, { t3: { value: null }, tPrev: { value: null } });
+  const downMat = raw(L3_DOWN, { t0: { value: null }, t1: { value: null }, t2: { value: null }, t3: { value: null }, tMask: { value: mask }, tAvg: { value: null }, N: { value: Nv }, TX: { value: TX }, ds: { value: ds }, layer: { value: 0 }, avgN: { value: 0 } });
+  const showUniforms = mode => ({ t3: { value: null }, tMask: { value: mask }, tAvg: { value: null }, N: { value: Nv }, TX: { value: TX }, layer: { value: 0 }, row: { value: Math.max(0, Math.min(ny - 1, Math.round(g.bj))) }, mode: { value: mode }, u0: { value: u0 }, avgN: { value: 0 }, opacity: { value: 0.95 }, vmax: { value: 1.5 }, pal: { value: palUniform() } });
+  const mkShow = mode => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: L3_SHOW_VS, fragmentShader: L3_SHOW_FS, uniforms: showUniforms(mode), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const showH = mkShow(0), showV = mkShow(1);
+  // planes in world space: horizontal slice (moves with the slider) and vertical section along the wind through the building
+  const corner = (a, b, yy) => [g.Ox + g.fx * a + g.px * b, yy, g.Oz + g.fz * a + g.pz * b];
+  const hGeo = new THREE.BufferGeometry();
+  hGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...corner(0, 0, 0), ...corner(g.L, 0, 0), ...corner(g.L, g.Wdom, 0), ...corner(0, 0, 0), ...corner(g.L, g.Wdom, 0), ...corner(0, g.Wdom, 0)]), 3));
+  hGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
+  const rowW = (showV.uniforms.row.value + 0.5) * dx;
+  const vGeo = new THREE.BufferGeometry();
+  vGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...corner(0, rowW, 0), ...corner(g.L, rowW, 0), ...corner(g.L, rowW, g.Hd), ...corner(0, rowW, 0), ...corner(g.L, rowW, g.Hd), ...corner(0, rowW, g.Hd)]), 3));
+  vGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
+  const hMesh = new THREE.Mesh(hGeo, showH), vMesh = new THREE.Mesh(vGeo, showV);
+  hMesh.renderOrder = 2; vMesh.renderOrder = 2;
+  if (windMesh) { scene.remove(windMesh); windMesh.traverse(o => o.geometry && o.geometry.dispose()); }
+  disposeObj(windPart);
+  windMesh = new THREE.Group(); windMesh.add(hMesh, vMesh); scene.add(windMesh);
+  const ps = Math.max(3, Math.ceil(1400 / sx)), pc = document.createElement('canvas'); pc.width = sx * ps; pc.height = sy * ps;
+  const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
+  const pGeo = hGeo.clone();
+  windPart = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  windPart.renderOrder = 3; scene.add(windPart);
+  const NP = 2200;
+  const zoneC = { i0: Math.floor(g.bi - g.D * 0.9 / dx), i1: Math.ceil(g.bi + g.D * 1.3 / dx), j0: Math.floor(g.bj - g.D * 0.9 / dx), j1: Math.ceil(g.bj + g.D * 0.9 / dx) };
+  W = {
+    gpu3d: true, nx, ny, nz, dx, TX, TY, u0, zRef, rt, avg, down, mask, simScene, quad, cam, sim, avgMat, downMat, showH, showV, hMesh, vMesh, ds, sx, sy,
+    read: new Float32Array(sx * sy * 4), pc, ps, ptex, ppx: new Float32Array(NP), ppy: new Float32Array(NP), page: new Float32Array(NP),
+    cur: 0, acur: 0, steps: 0, nAvg: 0, spf: 4, frames: 0, lastT: performance.now(), tAvgMs: 16, layer: 0,
+    fx: g.fx, fz: g.fz, px: g.px, pz: g.pz, Ox: g.Ox, Oz: g.Oz, L: g.L, Wdom: g.Wdom, Hd: g.Hd, D: g.D, speed: g.speed, h: +$('wslice').value, from: g.from,
+    zone: { i0: Math.floor(zoneC.i0 / ds), i1: Math.ceil(zoneC.i1 / ds), j0: Math.floor(zoneC.j0 / ds), j1: Math.ceil(zoneC.j1 / ds) },
+    Uh: g.speed, running: true, warm: Math.round(1.4 * nx / u0)
+  };
+  $('wslice').max = Math.max(5, Math.floor(g.Hd * 0.9));
+  set3DSlice(+$('wslice').value);
+  pass3D(sim, rt[0], 1); pass3D(sim, rt[1], 1);
+  for (let i = 0; i < NP; i++) gpuRespawn(i, true);
+  apply3DView();
+  paintFacadesWind();
+}
+function pass3D(mat, target, init) {
+  const src = W.rt[W.cur], u = mat.uniforms;
+  ['t0', 't1', 't2', 't3'].forEach((k, i) => { if (u[k]) u[k].value = init ? W.mask : src.texture[i]; });
+  if (u.init) u.init.value = init ? 1 : 0;
+  W.quad.material = mat;
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); renderer.render(W.simScene, W.cam); renderer.setRenderTarget(prev);
+}
+function step3D() {
+  const nxt = 1 - W.cur;
+  pass3D(W.sim, W.rt[nxt], 0);
+  W.cur = nxt; W.steps++;
+  if (W.steps > W.warm) {
+    const a = W.avgMat; a.uniforms.t3.value = W.rt[W.cur].texture[3]; a.uniforms.tPrev.value = W.avg[W.acur].texture;
+    W.quad.material = a;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(W.avg[1 - W.acur]); renderer.render(W.simScene, W.cam); renderer.setRenderTarget(prev);
+    W.acur = 1 - W.acur; W.nAvg++;
+  }
+}
+function set3DSlice(h) {
+  if (!W || !W.gpu3d) return;
+  const k = Math.max(0, Math.min(W.nz - 1, Math.floor(h / W.dx)));
+  W.layer = k; W.h = +((k + 0.5) * W.dx).toFixed(1);
+  W.showH.uniforms.layer.value = k;
+  W.hMesh.position.y = W.h + 0.02; windPart.position.y = W.h + 0.05;
+  $('wsliceOut').textContent = W.h + ' m';
+  W.frames = 0; updateInfo();
+  if ($('wcut').checked && $('wview').value !== 'v') { $('cut').value = Math.min(+$('cut').max, W.h + 0.4).toFixed(1); applyCut(); }
+}
+function apply3DView() {
+  if (!W || !W.gpu3d) return;
+  const v = $('wview').value;
+  W.hMesh.visible = v !== 'v'; W.vMesh.visible = v !== 'h'; if (windPart) windPart.visible = v !== 'v';
+}
+function gpu3dFrame() {
+  const w = W, now = performance.now();
+  w.tAvgMs = w.tAvgMs * 0.9 + (now - w.lastT) * 0.1; w.lastT = now;
+  if (w.running) {
+    for (let s = 0; s < w.spf; s++) step3D();
+    if (w.tAvgMs > 45 && w.spf > 1) w.spf--; else if (w.tAvgMs < 24 && w.spf < 30) w.spf++;
+  }
+  const useAvg = $('wAvg').checked && w.nAvg > 0, op = map.on ? 0.85 : 0.95;
+  for (const m of [w.showH, w.showV]) { m.uniforms.t3.value = w.rt[w.cur].texture[3]; m.uniforms.tAvg.value = w.avg[w.acur].texture; m.uniforms.avgN.value = useAvg ? w.nAvg : 0; m.uniforms.opacity.value = op; }
+  w.frames++;
+  if (w.frames % 4 === 1) {
+    const d = w.downMat;
+    ['t0', 't1', 't2', 't3'].forEach((k, i) => d.uniforms[k].value = w.rt[w.cur].texture[i]);
+    d.uniforms.tAvg.value = w.avg[w.acur].texture; d.uniforms.avgN.value = useAvg ? w.nAvg : 0; d.uniforms.layer.value = w.layer;
+    w.quad.material = d;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(w.down); renderer.render(w.simScene, w.cam);
+    renderer.readRenderTargetPixels(w.down, 0, 0, w.sx, w.sy, w.read);
+    renderer.setRenderTarget(prev);
+    let bad = false; for (let i = 3; i < w.read.length; i += 4 * 97) if (!isFinite(w.read[i])) { bad = true; break; }
+    if (bad) { w.running = false; toast('The 3D simulation became unstable. Try Fast detail or a smaller area.'); }
+    if (w.frames % 16 === 1) gpu3dStats();
+  }
+  gpuParticles();
+}
+function gpu3dStats() {
+  const w = W, { zone, sx, sy, read, u0, ds, dx } = w;
+  let calm = 0, fast = 0, tot = 0, sum = 0;
+  for (let j = Math.max(0, zone.j0); j < Math.min(sy, zone.j1); j++) for (let i = Math.max(0, zone.i0); i < Math.min(sx, zone.i1); i++) {
+    const k = (j * sx + i) * 4; if (read[k + 2] > 0.5) continue;
+    const s = read[k + 3] / u0; tot++; sum += s; if (s < 0.5) calm++; else if (s > 1.2) fast++;
+  }
+  const a = (dx * ds) ** 2, prog = Math.min(1, w.steps / w.warm), avg = $('wAvg').checked && w.nAvg > 0;
+  const free = w.speed * Math.pow(Math.max(w.h, 0.5) / 10, 0.22);
+  $('resTitle').innerHTML = `<b style="color:var(--ink)">3D wind · slice at ${w.h} m</b> · from ${Math.round(w.from)}° at ${w.speed} m/s (10 m) · ${S.place}<br>` +
+    (prog < 1 ? `Flow still developing: ${Math.round(prog * 100)}%. Wait for 100% before reading results.` : `Around the building at this height, ${avg ? 'time-averaged' : 'live'}:`) +
+    `<br><span style="color:var(--muted)">${w.nx} × ${w.ny} × ${w.nz} cells of ${dx.toFixed(1)} m · ${w.steps.toLocaleString()} steps</span>`;
+  $('stats').innerHTML = [
+    ['Free wind', `${free.toFixed(1)} m/s`, 'at this height'],
+    ['Average', `${(sum / (tot || 1) * w.speed).toFixed(1)} m/s`],
+    ['Still air', `${Math.round(calm * a).toLocaleString()} m²`, '< 50% of 10 m wind'],
+    ['Gusty', `${Math.round(fast * a).toLocaleString()} m²`, '> 120% of 10 m wind']
+  ].map(([n, v, hh]) => `<tr><td>${n}</td><td style="color:var(--muted)">${hh || ''}</td><td class="v">${v}</td></tr>`).join('');
+}
+function dispose3D() {
+  const w = W; if (!w) return;
+  w.rt.forEach(r => r.dispose()); w.avg.forEach(r => r.dispose()); w.down.dispose(); w.mask.dispose();
+  [w.sim, w.avgMat, w.downMat, w.showH, w.showV].forEach(m => m.dispose()); w.ptex.dispose(); w.quad.geometry.dispose();
+}
+function syncWindUI() {
+  const is3d = $('wmode').value === '3d';
+  $('w3dCtl').classList.toggle('on', is3d);
+  $('wh').closest('label').hidden = is3d;
+  $('wHint').textContent = is3d
+    ? '3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. Drag the slice height to look at ground, upper floors or roof level, live. Indicative CFD for comparing options early in design.'
+    : 'Quick 2D: flow on one horizontal slice at the chosen height. Fast and works on phones, but air cannot pass over roofs. Indicative only.';
+}
+$('wmode').onchange = () => { syncWindUI(); if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; refreshMode(); } };
+$('wslice').oninput = () => { if (W && W.gpu3d) set3DSlice(+$('wslice').value); else $('wsliceOut').textContent = (+$('wslice').value).toFixed(1) + ' m'; };
+$('wview').onchange = () => { apply3DView(); if (W && W.gpu3d) set3DSlice(W.h); };
+$('wcut').onchange = () => { if (!$('wcut').checked) { $('cut').value = 0; applyCut(); } else if (W && W.gpu3d) set3DSlice(W.h); };
+if (!gpu3dOK() || matchMedia('(pointer: coarse)').matches) $('wmode').value = '2d';
+syncWindUI();
+
 function stopWind() { if (W) W.running = false; }
-function clearWind() { if (W && W.gpu) disposeWindGPU(); W = null; disposeObj(windMesh); windMesh = null; disposeObj(windPart); windPart = null; }
+function clearWind() {
+  if (W && W.gpu3d) dispose3D(); else if (W && W.gpu) disposeWindGPU();
+  W = null;
+  if (windMesh) { scene.remove(windMesh); windMesh.traverse(o => o.geometry && o.geometry.dispose()); }
+  windMesh = null; disposeObj(windPart); windPart = null;
+}
 
 /* ================= sun mode & mode switching ================= */
 function updateSun() {
@@ -1698,11 +2045,11 @@ function refreshMode() {
   if (m === 'wind' && !W && modelMesh) modelMesh.visible = true;
   if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || (m === 'wind' && W)); }
   scene.background = map.on ? null : new THREE.Color(TH().bg);
-  if (windMesh) windMesh.material.opacity = map.on ? 0.82 : 0.96;
+  if (windMesh && windMesh.material) windMesh.material.opacity = map.on ? 0.82 : 0.96;
   if (sunPathGroup) sunPathGroup.visible = m === 'sun' && $('sunpath').checked;
   sunLight.castShadow = m === 'sun';
   if (m !== 'wind') { if (windMesh) windMesh.visible = false; if (windPart) windPart.visible = false; }
-  else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; }
+  else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; apply3DView(); }
   if (showRes) paintResult(showRes);
   else if (m === 'wind' && W) {
     paintFacadesWind();

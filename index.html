@@ -87,6 +87,9 @@ table.stats td.v{text-align:right;width:70px}
 .nowrap{flex-wrap:nowrap}
 #mapOpts{display:none;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
 #mapOpts.on{display:flex}
+.ctxbox{display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px}
+#ctxSel{padding:8px;border-radius:6px;background:#fff4e8;border:1px solid var(--sun)}
+button.on{background:var(--sun);border-color:var(--sun);color:#fff}
 button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
 #views{position:absolute;right:14px;bottom:14px;display:flex;gap:6px}
 #views button{background:rgba(255,255,255,.95);color:var(--ink);border-color:var(--line);padding:6px 10px;font-size:12px}
@@ -179,6 +182,29 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="gOpacity">Ground results<input type="range" id="gOpacity" min="0.15" max="1" step="0.05" value="0.7"></label>
         </div>
         <p class="hint">Left-drag to orbit, right-drag to pan, scroll to zoom. Unlocked: drag the model to move it, drag the orange ring to rotate (1° steps). The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
+      </div>
+      <div class="ctxbox">
+        <strong style="font-size:13px">Surrounding buildings</strong>
+        <div class="grid3">
+          <label for="ctxR">Radius<select id="ctxR"><option value="60">60 m</option><option value="120" selected>120 m</option><option value="200">200 m</option><option value="300">300 m</option></select></label>
+          <label for="ctxFH">Floor height (m)<input id="ctxFH" type="number" step="0.1" min="2" value="3.2"></label>
+          <label for="ctxFl">Floors if unknown<input id="ctxFl" type="number" step="1" min="1" value="3"></label>
+        </div>
+        <button type="button" id="ctxLoad" class="ghost">Load from OpenStreetMap</button>
+        <p id="ctxInfo" class="meta"></p>
+        <div class="row" id="ctxTools" hidden>
+          <label class="inline" for="ctxUse"><input type="checkbox" id="ctxUse" checked> Include in analysis</label>
+          <button type="button" id="ctxEdit" class="ghost">Edit heights</button>
+          <button type="button" id="ctxClear" class="ghost">Clear</button>
+        </div>
+        <div id="ctxSel" hidden>
+          <div class="grid3">
+            <label for="ctxSelFl">Floors<input id="ctxSelFl" type="number" step="1" min="1"></label>
+            <label for="ctxSelH">Height (m)<input id="ctxSelH" type="number" step="0.1" min="1"></label>
+            <label>&nbsp;<button type="button" id="ctxDel" class="ghost">Delete</button></label>
+          </div>
+        </div>
+        <p class="hint">Extruded building outlines around your site, used for shading, radiation and wind. Click Edit heights, then click a building to change or delete it. A building standing where your model sits is left out. Outlines © OpenStreetMap contributors.</p>
       </div>
       <label for="climate">Climate data
         <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
@@ -350,7 +376,7 @@ const S = {
   epw: null, legendMin: null, legendMax: null
 };
 let rawGeom = null, rawFormat = 'demo', modelName = 'Demo house';
-let geom = null, bvh = null, bounds = null, groundHalf = 30, eps = 0.02;
+let geom = null, bvh = null, bvhModel = null, bounds = null, groundHalf = 30, eps = 0.02;
 let samples = null;
 let results = { hours: null, rad: null };
 let job = null;
@@ -575,9 +601,11 @@ function setModelFromRaw(keepView) {
   // BVH on a copy (BVH reorders the index)
   const bg = new THREE.BufferGeometry();
   bg.setAttribute('position', g.attributes.position.clone());
-  bvh = new MeshBVH(bg, { maxLeafTris: 8 });
+  bvhModel = new MeshBVH(bg, { maxLeafTris: 8 });
   buildDisplay();
   buildSamples();
+  buildCtx();
+  rebuildAnalysisBvh();
   results = { hours: null, rad: null };
   if (!keepView) frame('iso');
   updateSun();
@@ -1013,7 +1041,7 @@ function setupWind() {
   const phi = Math.atan2(-fz, fx);
   const px = -Math.sin(phi), pz = -Math.cos(phi);
   const sz = new THREE.Vector3(); bounds.getSize(sz);
-  const D = Math.max(8, Math.hypot(sz.x, sz.z));
+  const D = Math.max(ctx.use && ctx.mesh ? 60 : 8, Math.hypot(sz.x, sz.z));
   const L = D * 4.2, Wd = D * 2.6;
   let nx = 260, dx = L / nx, ny = Math.round(Wd / dx);
   if (ny > 170) { ny = 170; }
@@ -1238,7 +1266,7 @@ function updateInfo(sp) {
   if (S.mode === 'sun') line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az`;
   else if (S.mode === 'wind') line2 = W ? `Wind from ${Math.round(W.from)}° at ${W.speed} m/s · plane at ${W.h} m` : 'Wind: press Run';
   else { const r = results[S.mode]; line2 = r ? `${r.title} · ${r.label}` : 'Press Calculate to run'; }
-  $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}`;
+  $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}` + (ctx.mesh ? '<br><span style="color:var(--muted)">Context © OpenStreetMap contributors</span>' : '');
 }
 function refreshMode() {
   const m = S.mode;
@@ -1349,6 +1377,7 @@ function setDate(m, d) {
 }
 function locationChanged() {
   results = { hours: null, rad: null };
+  if (ctx.items.length) { buildCtx(); rebuildAnalysisBvh(); }
   buildSunPath(); updateSun(); refreshMode();
 }
 
@@ -1473,6 +1502,7 @@ async function createViewer() {
   v.scene.postRender.addEventListener(() => { if (!map.on) return; syncThree(); updateNorth(); renderer.render(scene, camera); });
   const h = new C.ScreenSpaceEventHandler(v.scene.canvas);
   h.setInputAction(e => {
+    if (ctx.edit && !map.picking) { ctxPick(e.position, v.canvas); return; }
     if (!map.picking) return;
     let pos = map.tileset && v.scene.pickPositionSupported ? v.scene.pickPosition(e.position) : undefined;
     if (!pos) pos = v.camera.pickEllipsoid(e.position, v.scene.globe.ellipsoid);
@@ -1512,7 +1542,7 @@ async function createViewer() {
       const c = C.Cartographic.fromCartesian(p);
       S.lat = +(c.latitude * R2D).toFixed(7); S.lon = +(c.longitude * R2D).toFixed(7);
       $('lat').value = S.lat.toFixed(6); $('lon').value = S.lon.toFixed(6);
-      updateEnu(); updateInfo();
+      updateEnu(); updateInfo(); ctxOffset();
     }
   };
   const endDrag = () => {
@@ -1525,6 +1555,7 @@ async function createViewer() {
       v.canvas.style.cursor = '';
     } else {
       S.place = 'Placed on map'; $('island').value = 'custom'; updateInfo();
+      if (ctx.items.length) { buildCtx(); rebuildAnalysisBvh(); refreshMode(); }
     }
   };
   h.setInputAction(startDrag(false), C.ScreenSpaceEventType.LEFT_DOWN);
@@ -1547,7 +1578,7 @@ function modelHit(pos) {
   const cv = map.viewer.canvas;
   _ndc.set(pos.x / cv.clientWidth * 2 - 1, -(pos.y / cv.clientHeight) * 2 + 1);
   _rc.setFromCamera(_ndc, camera);
-  return !!bvh.raycastFirst(_rc.ray, THREE.DoubleSide);
+  return !!bvhModel.raycastFirst(_rc.ray, THREE.DoubleSide);
 }
 // screen point -> (east, north) metres on the ground plane of a fixed ENU frame
 function dragPoint(pos, enu, enuInv) {
@@ -1673,6 +1704,180 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && map.pickin
 $('baseH').onchange = () => { S.baseH = +$('baseH').value || 0; updateEnu(); };
 $('gOpacity').oninput = () => refreshMode();
 try { const t = localStorage.getItem('sw-ion-token'); if (t) $('token').value = t; } catch (e) {}
+
+
+/* ================= surrounding buildings (OpenStreetMap) ================= */
+const ctx = { items: [], use: true, edit: false, sel: -1, group: new THREE.Group(), mesh: null, edges: null, owner: null, lat0: 0, lon0: 0 };
+scene.add(ctx.group);
+const ctxMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+const ctxEdgeMat = new THREE.LineBasicMaterial({ color: 0x6d7a83, transparent: true, opacity: 0.6 });
+function mPerDeg(lat) {
+  const p = lat * D2R;
+  return [111412.84 * Math.cos(p) - 93.5 * Math.cos(3 * p), 111132.92 - 559.82 * Math.cos(2 * p) + 1.175 * Math.cos(4 * p)];
+}
+function parseHeight(t) {
+  if (!t) return null;
+  const v = parseFloat(String(t).replace(',', '.'));
+  if (!isFinite(v) || v <= 0) return null;
+  return /ft|'/.test(t) ? v * 0.3048 : v;
+}
+function ctxDefaults() { return { fh: Math.max(2, +$('ctxFH').value || 3.2), fl: Math.max(1, Math.round(+$('ctxFl').value || 3)) }; }
+function applyHeights() {
+  const { fh, fl } = ctxDefaults();
+  for (const it of ctx.items) {
+    if (it.edited) continue;
+    if (it.tagH) { it.h = it.tagH; it.levels = Math.max(1, Math.round(it.tagH / fh)); }
+    else if (it.tagL) { it.levels = it.tagL; it.h = it.tagL * fh; }
+    else { it.levels = fl; it.h = fl * fh; }
+  }
+}
+async function overpass(q) {
+  const urls = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  let last;
+  for (const u of urls) {
+    try {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 30000);
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ac.signal });
+      clearTimeout(t);
+      if (r.ok) return await r.json();
+      last = new Error('OpenStreetMap server replied ' + r.status);
+    } catch (e) { last = e; }
+  }
+  throw last || new Error('OpenStreetMap could not be reached.');
+}
+async function loadContext() {
+  const r = +$('ctxR').value, btn = $('ctxLoad');
+  btn.disabled = true; btn.textContent = 'Loading buildings…';
+  try {
+    const q = `[out:json][timeout:25];(way["building"](around:${r},${S.lat},${S.lon});relation["building"]["type"="multipolygon"](around:${r},${S.lat},${S.lon}););out geom;`;
+    const data = await overpass(q);
+    const items = [];
+    for (const el of data.elements || []) {
+      const tags = el.tags || {};
+      const rings = el.type === 'way' ? [el.geometry] : (el.members || []).filter(m => m.role === 'outer' && m.geometry).map(m => m.geometry);
+      for (const g of rings) {
+        if (!g || g.length < 4) continue;
+        const ring = g.map(p => [p.lat, p.lon]);
+        const a = ring[0], b = ring[ring.length - 1];
+        if (a[0] === b[0] && a[1] === b[1]) ring.pop();
+        if (ring.length < 3) continue;
+        items.push({ id: items.length, ring, tagH: parseHeight(tags.height), tagL: parseFloat(tags['building:levels']) || null, edited: false, deleted: false, excluded: false });
+      }
+    }
+    ctx.items = items; ctx.sel = -1;
+    applyHeights();
+    buildCtx(); rebuildAnalysisBvh(); refreshMode();
+    $('ctxTools').hidden = false;
+    if (!items.length) toast('No buildings found in OpenStreetMap within ' + r + ' m.');
+  } catch (err) {
+    toast('Could not load OpenStreetMap buildings. This needs the hosted site and an internet connection.');
+  }
+  btn.disabled = false; btn.textContent = ctx.items.length ? 'Reload from OpenStreetMap' : 'Load from OpenStreetMap';
+}
+function buildCtx() {
+  if (ctx.mesh) { ctx.group.remove(ctx.mesh, ctx.edges); ctx.mesh.geometry.dispose(); ctx.edges.geometry.dispose(); ctx.mesh = ctx.edges = null; }
+  ctx.group.position.set(0, 0, 0);
+  ctx.lat0 = S.lat; ctx.lon0 = S.lon;
+  if (!ctx.items.length || !bounds) { ctxInfo(); return; }
+  const [mx, my] = mPerDeg(S.lat);
+  const parts = [], owners = [];
+  for (const it of ctx.items) {
+    if (it.deleted) continue;
+    const pts = it.ring.map(([la, lo]) => new THREE.Vector2((lo - S.lon) * mx, (la - S.lat) * my));
+    let cx = 0, cy = 0; pts.forEach(p => { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
+    // leave out a building standing where the model sits (scene z = -north)
+    it.excluded = cx > bounds.min.x && cx < bounds.max.x && -cy > bounds.min.z && -cy < bounds.max.z;
+    if (it.excluded) continue;
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: it.h, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2);
+    const ng = g.index ? g.toNonIndexed() : g;
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', ng.attributes.position.clone());
+    parts.push(pg);
+    for (let k = 0; k < pg.attributes.position.count / 3; k++) owners.push(it.id);
+    g.dispose();
+  }
+  if (!parts.length) { ctxInfo(); return; }
+  const geo = mergeGeometries(parts, false);
+  geo.computeVertexNormals();
+  ctx.owner = Int32Array.from(owners);
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+  ctx.mesh = new THREE.Mesh(geo, ctxMat);
+  ctx.mesh.castShadow = true; ctx.mesh.receiveShadow = true;
+  ctx.edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), ctxEdgeMat);
+  ctx.group.add(ctx.mesh, ctx.edges);
+  paintCtx(); ctxInfo();
+}
+function paintCtx() {
+  if (!ctx.mesh) return;
+  const col = ctx.mesh.geometry.attributes.color, a = col.array, c = new THREE.Color();
+  for (let t = 0; t < ctx.owner.length; t++) {
+    const sel = ctx.owner[t] === ctx.sel;
+    c.set(sel ? 0xe8892b : ctx.use ? 0xc3ccd2 : 0xe4e8ea);
+    for (let k = 0; k < 3; k++) { a[(t * 3 + k) * 3] = c.r; a[(t * 3 + k) * 3 + 1] = c.g; a[(t * 3 + k) * 3 + 2] = c.b; }
+  }
+  col.needsUpdate = true;
+  ctxMat.transparent = !ctx.use; ctxMat.opacity = ctx.use ? 1 : 0.55;
+}
+function ctxInfo() {
+  const live = ctx.items.filter(i => !i.deleted && !i.excluded);
+  if (!ctx.items.length) { $('ctxInfo').textContent = ''; return; }
+  const known = live.filter(i => i.tagH || i.tagL || i.edited).length, ex = ctx.items.filter(i => i.excluded && !i.deleted).length;
+  const { fh, fl } = ctxDefaults();
+  $('ctxInfo').textContent = `${live.length} buildings · ${known} with known height, others ${fl} floors × ${fh} m` + (ex ? ` · ${ex} on your site left out` : '');
+}
+// keep the context fixed on the map while the model is dragged
+function ctxOffset() {
+  if (!ctx.mesh) return;
+  const [mx, my] = mPerDeg(S.lat);
+  ctx.group.position.set((ctx.lon0 - S.lon) * mx, 0, -(ctx.lat0 - S.lat) * my);
+}
+function rebuildAnalysisBvh() {
+  if (!geom) return;
+  const a = geom.attributes.position.array;
+  const b = ctx.use && ctx.mesh ? ctx.mesh.geometry.attributes.position.array : null;
+  const arr = new Float32Array(a.length + (b ? b.length : 0));
+  arr.set(a, 0); if (b) arr.set(b, a.length);
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  bvh = new MeshBVH(bg, { maxLeafTris: 8 });
+  if (samples) samples.svf = null;
+  results = { hours: null, rad: null };
+  if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; }
+}
+function ctxPick(pos, cv) {
+  if (!ctx.mesh) return;
+  _ndc.set(pos.x / cv.clientWidth * 2 - 1, -(pos.y / cv.clientHeight) * 2 + 1);
+  _rc.setFromCamera(_ndc, camera);
+  const hit = _rc.intersectObject(ctx.mesh, false)[0];
+  ctx.sel = hit ? ctx.owner[hit.faceIndex] : -1;
+  paintCtx(); showCtxSel();
+}
+function showCtxSel() {
+  const it = ctx.items[ctx.sel];
+  $('ctxSel').hidden = !it;
+  if (it) { $('ctxSelFl').value = it.levels; $('ctxSelH').value = +it.h.toFixed(1); }
+}
+function ctxChanged() { buildCtx(); rebuildAnalysisBvh(); refreshMode(); showCtxSel(); }
+$('ctxLoad').onclick = loadContext;
+$('ctxUse').onchange = e => { ctx.use = e.target.checked; paintCtx(); rebuildAnalysisBvh(); refreshMode(); };
+$('ctxEdit').onclick = () => {
+  ctx.edit = !ctx.edit; $('ctxEdit').classList.toggle('on', ctx.edit);
+  $('ctxEdit').textContent = ctx.edit ? 'Done editing' : 'Edit heights';
+  if (!ctx.edit) { ctx.sel = -1; paintCtx(); showCtxSel(); } else toast('Click a surrounding building to change its height or delete it.');
+};
+$('ctxClear').onclick = () => { ctx.items = []; ctx.sel = -1; ctx.edit = false; $('ctxEdit').classList.remove('on'); $('ctxEdit').textContent = 'Edit heights'; $('ctxTools').hidden = true; $('ctxLoad').textContent = 'Load from OpenStreetMap'; ctxChanged(); };
+$('ctxSelFl').onchange = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.levels = Math.max(1, Math.round(+$('ctxSelFl').value || 1)); it.h = it.levels * ctxDefaults().fh; it.edited = true; ctxChanged(); };
+$('ctxSelH').onchange = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.h = Math.max(1, +$('ctxSelH').value || 3); it.levels = Math.max(1, Math.round(it.h / ctxDefaults().fh)); it.edited = true; ctxChanged(); };
+$('ctxDel').onclick = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.deleted = true; ctx.sel = -1; ctxChanged(); };
+$('ctxFH').onchange = $('ctxFl').onchange = () => { if (ctx.items.length) { applyHeights(); ctxChanged(); } };
+// clicking a building in the plain 3D view (no map)
+let _down = null;
+canvas.addEventListener('pointerdown', e => { _down = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!ctx.edit || map.on || !_down) return;
+  if (Math.hypot(e.clientX - _down[0], e.clientY - _down[1]) > 4) return;
+  const r = canvas.getBoundingClientRect();
+  ctxPick({ x: e.clientX - r.left, y: e.clientY - r.top }, canvas);
+});
 
 /* ================= loop ================= */
 function loop() {

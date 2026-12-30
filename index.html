@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sun &amp; Wind</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: control rail on the left, 3D stage fills the rest; stacks on phones. Single light theme, like a printed analysis sheet. */
+:root{
+  --ink:#1c2a33;
+  --muted:#5f6e78;
+  --paper:#eef1f0;
+  --panel:#ffffff;
+  --line:#d6dde0;
+  --accent:#0b7a83;
+  --sun:#e8892b;
+  --display:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
+#app{display:grid;grid-template-columns:340px 1fr;height:100%}
+#panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px;display:flex;flex-direction:column;gap:18px}
+.brand h1{font:700 22px/1.1 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.brand p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.group{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.group h2{font:600 12px/1 var(--display);text-transform:uppercase;letter-spacing:.08em;margin:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
+.step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;font:600 11px var(--mono)}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
+label.inline{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px}
+select,input[type=number],input[type=text]{font:14px var(--body);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%}
+input[type=range]{display:block;width:100%;align-self:stretch;min-width:0;margin:4px 0 0;accent-color:var(--accent)}
+select:focus-visible,input:focus-visible,button:focus-visible,.filebtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.filebtn{font:600 13px var(--body);border-radius:6px;padding:8px 12px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:#fff;display:inline-flex;align-items:center;gap:6px}
+button.ghost,.filebtn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+button.ghost:hover{border-color:var(--ink)}
+button.run{background:var(--accent);border-color:var(--accent);width:100%;justify-content:center;padding:10px}
+button:disabled{opacity:.5;cursor:default}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:500 12px var(--mono);padding:4px 8px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.hint{margin:0;color:var(--muted);font-size:12px}
+.meta{margin:0;font:12px var(--mono);color:var(--ink);background:var(--paper);border-radius:6px;padding:6px 8px}
+.meta:empty{display:none}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tabs button{border:0;border-radius:0;background:#fff;color:var(--ink);font-weight:500;font-size:12px;padding:9px 4px;justify-content:center;border-right:1px solid var(--line)}
+.tabs button:last-child{border-right:0}
+.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
+.pane{display:none;flex-direction:column;gap:10px}
+.pane.on{display:flex}
+.readout{font:12px/1.6 var(--mono);color:var(--ink);display:grid;grid-template-columns:auto 1fr;gap:0 10px}
+.readout dt{color:var(--muted)}
+.readout dd{margin:0}
+table.stats{width:100%;border-collapse:collapse;font:12px var(--mono);font-variant-numeric:tabular-nums}
+table.stats td{padding:3px 0;border-bottom:1px solid var(--paper)}
+table.stats td:first-child{color:var(--muted);width:72px}
+table.stats td.v{text-align:right;width:70px}
+.bar{height:8px;border-radius:2px;background:var(--accent);min-width:1px}
+#stage{position:relative;overflow:hidden;background:#f6f7f6}
+#view{display:block;width:100%;height:100%;touch-action:none}
+.overlay{position:absolute;pointer-events:none}
+#info{top:12px;left:12px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.5 var(--mono);max-width:calc(100% - 120px)}
+#info strong{font:700 14px var(--display);display:block}
+#legend{right:14px;top:12px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:none;font:11px var(--mono)}
+#legend .ttl{font:600 12px var(--body);margin-bottom:6px;max-width:150px}
+#legend .scale{display:grid;grid-template-columns:16px auto;gap:0 8px}
+#legend .sw{height:18px}
+#legend .lab{line-height:18px;font-variant-numeric:tabular-nums}
+#legend .key{margin-top:8px;display:grid;grid-template-columns:12px auto;gap:3px 6px;align-items:center}
+#legend .key i{width:12px;height:12px;border-radius:2px;display:block}
+#north{left:14px;bottom:40px;width:46px;height:46px}
+#cesium{position:absolute;inset:0;display:none}
+#cesium.on{display:block}
+#view{position:absolute;inset:0}
+#stage.map #view{pointer-events:none}
+.cesium-viewer-bottom{font:11px var(--body)}
+.cesium-widget-credits{display:block!important}
+.nowrap{flex-wrap:nowrap}
+#mapOpts{display:none;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+#mapOpts.on{display:flex}
+button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
+#views{position:absolute;right:14px;bottom:14px;display:flex;gap:6px}
+#views button{background:rgba(255,255,255,.95);color:var(--ink);border-color:var(--line);padding:6px 10px;font-size:12px}
+#progress{left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;width:min(320px,80%);display:none;pointer-events:auto;box-shadow:0 8px 30px rgba(28,42,51,.12)}
+#progress .t{font-weight:600;margin-bottom:8px}
+#progress .track{height:6px;background:var(--paper);border-radius:3px;overflow:hidden}
+#progress .fill{height:100%;width:0;background:var(--accent)}
+#progress .row{justify-content:space-between;margin-top:8px;font:12px var(--mono);color:var(--muted)}
+#progress button{padding:4px 10px;font-size:12px}
+#toast{left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;display:none;max-width:80%}
+#modal{position:fixed;inset:0;background:rgba(20,28,34,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+#modal .box{background:#fff;border-radius:10px;padding:14px;max-width:min(1100px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+#modal img{max-width:100%;border:1px solid var(--line)}
+#rose{width:100%;max-width:220px;aspect-ratio:1;align-self:center;display:none}
+@media (max-width:820px){
+  #app{grid-template-columns:1fr;grid-template-rows:58vh auto;height:auto;min-height:100%}
+  #stage{order:-1;height:58vh}
+  #panel{border-right:0;border-top:1px solid var(--line);overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.3/build/index.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <header class="brand">
+      <h1>Sun &amp; Wind</h1>
+      <p>Sun, shadow, radiation and wind analysis for any building, anywhere. Maldives islands and monsoon presets built in. Runs in your browser, with no scripting needed.</p>
+    </header>
+
+    <section class="group">
+      <h2><span class="step">1</span>Model</h2>
+      <div class="row">
+        <label class="filebtn" for="file" tabindex="0">Load model…</label>
+        <input type="file" id="file" accept=".obj,.glb,.gltf,.stl,.dae,.3ds" hidden>
+        <button id="demo" class="ghost" type="button">Use demo</button>
+      </div>
+      <p class="hint">OBJ, GLB, STL, DAE or 3DS. In ArchiCAD, save the 3D window as OBJ or 3DS. Hide furniture and interiors for faster results. The file stays on your computer.</p>
+      <div class="grid2">
+        <label for="units">Units
+          <select id="units"><option value="auto">Auto-detect</option><option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option><option value="ft">Feet</option></select>
+        </label>
+        <label for="up">Up axis
+          <select id="up"><option value="auto">Auto</option><option value="y">Y up</option><option value="z">Z up</option></select>
+        </label>
+      </div>
+      <label for="north">Rotate model to true north: <output id="northOut">0°</output>
+        <input type="range" id="north" min="0" max="359" step="1" value="0">
+      </label>
+      <label for="grid">Analysis grid
+        <select id="grid"><option value="0.5">0.5 m (detailed, slower)</option><option value="1" selected>1 m</option><option value="2">2 m (fast)</option><option value="4">4 m (masterplans)</option></select>
+      </label>
+      <p id="modelInfo" class="meta"></p>
+    </section>
+
+    <section class="group">
+      <h2><span class="step">2</span>Location &amp; climate</h2>
+      <label for="island">Island<select id="island"></select></label>
+      <div class="grid3">
+        <label for="tz">UTC offset (h)<input id="tz" type="number" step="0.25" min="-12" max="14" value="5"></label>
+        <label for="lat">Latitude<input id="lat" type="number" step="0.0001"></label>
+        <label for="lon">Longitude<input id="lon" type="number" step="0.0001"></label>
+      </div>
+      <label for="coords">Paste coordinates (from Google Maps)
+        <span class="row nowrap"><input id="coords" type="text" placeholder="4.1755, 73.5093" autocomplete="off"><button type="button" id="setCoords" class="ghost">Set</button></span>
+      </label>
+      <label class="inline" for="mapOn"><input type="checkbox" id="mapOn"> Show satellite map under the model</label>
+      <div id="mapOpts">
+        <label for="basemap">Map
+          <select id="basemap"><option value="esri">Satellite imagery (Esri, no key needed)</option><option value="bing">Bing aerial (needs Cesium ion token)</option><option value="google3d">Google 3D buildings (needs Cesium ion token)</option></select>
+        </label>
+        <label for="token" id="tokenRow" hidden>Cesium ion access token
+          <span class="row nowrap"><input id="token" type="password" autocomplete="off" placeholder="Paste token"><button type="button" id="useToken" class="ghost">Use</button></span>
+        </label>
+        <button type="button" id="pick" class="ghost">Place model: click a point on the map</button>
+        <div class="grid2">
+          <label for="baseH">Ground level (m)<input id="baseH" type="number" step="0.1" value="0"></label>
+          <label for="gOpacity">Ground results<input type="range" id="gOpacity" min="0.15" max="1" step="0.05" value="0.7"></label>
+        </div>
+        <p class="hint">Drag to orbit, right-drag or scroll to zoom, Ctrl-drag to tilt. The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
+      </div>
+      <label for="climate">Climate data
+        <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
+      </label>
+      <input type="file" id="epwFile" accept=".epw" hidden>
+      <p id="climateInfo" class="hint"></p>
+    </section>
+
+    <section class="group">
+      <h2><span class="step">3</span>Analysis</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-mode="sun" aria-selected="true">Sun</button>
+        <button type="button" role="tab" data-mode="hours" aria-selected="false">Sun hours</button>
+        <button type="button" role="tab" data-mode="rad" aria-selected="false">Radiation</button>
+        <button type="button" role="tab" data-mode="wind" aria-selected="false">Wind</button>
+      </div>
+
+      <div id="dateBlock" class="pane on">
+        <div class="grid2">
+          <label for="month">Month<select id="month"></select></label>
+          <label for="day">Day<input id="day" type="number" min="1" max="31" value="21"></label>
+        </div>
+        <div class="chips" id="dateChips">
+          <button type="button" class="chip" data-m="3" data-d="21">21 Mar</button>
+          <button type="button" class="chip" data-m="6" data-d="21">21 Jun</button>
+          <button type="button" class="chip" data-m="9" data-d="23">23 Sep</button>
+          <button type="button" class="chip" data-m="12" data-d="21">21 Dec</button>
+        </div>
+      </div>
+
+      <div class="pane on" data-pane="sun">
+        <label for="time">Time: <output id="timeOut">09:00</output>
+          <input type="range" id="time" min="5.5" max="19" step="0.05" value="9">
+        </label>
+        <div class="row">
+          <button type="button" id="play" class="ghost">Play day</button>
+          <label class="inline" for="sunpath"><input type="checkbox" id="sunpath" checked> Sun path diagram</label>
+        </div>
+        <dl class="readout" id="sunReadout"></dl>
+      </div>
+
+      <div class="pane" data-pane="hours">
+        <label for="periodH">Period<select id="periodH" class="period"></select></label>
+        <button type="button" class="run" id="runH">Calculate sun hours</button>
+        <p class="hint">Counts the hours each surface gets direct sun, allowing for shading from the building itself and its neighbours.</p>
+      </div>
+
+      <div class="pane" data-pane="rad">
+        <label for="periodR">Period<select id="periodR" class="period"></select></label>
+        <button type="button" class="run" id="runR">Calculate radiation</button>
+        <p class="hint">Direct + diffuse + reflected solar energy reaching each surface. High values on walls and roofs mean more heat gain and more AC load.</p>
+      </div>
+
+      <div class="pane" data-pane="wind">
+        <label for="season">Season<select id="season">
+          <option value="ne">NE monsoon · Iruvai (Dec–Mar)</option>
+          <option value="sw">SW monsoon · Hulhangu (May–Oct)</option>
+          <option value="tr">Transition months (Apr, Nov)</option>
+          <option value="custom">Custom</option>
+        </select></label>
+        <div class="grid3">
+          <label for="wdir">From (°)<input id="wdir" type="number" min="0" max="359" step="1"></label>
+          <label for="wspd">Speed (m/s)<input id="wspd" type="number" min="0.5" max="30" step="0.1"></label>
+          <label for="wh">Height (m)<input id="wh" type="number" min="0.3" step="0.1" value="1.5"></label>
+        </div>
+        <canvas id="rose" width="440" height="440" aria-label="Wind rose for the selected season"></canvas>
+        <button type="button" class="run" id="runW">Run wind simulation</button>
+        <div class="row">
+          <label class="inline" for="wAvg"><input type="checkbox" id="wAvg"> Time-averaged</label>
+          <label class="inline" for="wPart"><input type="checkbox" id="wPart" checked> Flow particles</label>
+        </div>
+        <p class="hint">Indicative 2D flow at the chosen height, for comparing massing and openings early in design. It is not a substitute for full 3D CFD.</p>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2><span class="step">4</span>Results</h2>
+      <div class="grid3">
+        <label for="lmin">Legend min<input id="lmin" type="number" step="any" placeholder="auto"></label>
+        <label for="lmax">Legend max<input id="lmax" type="number" step="any" placeholder="auto"></label>
+        <label for="lauto">&nbsp;<button type="button" id="lauto" class="ghost">Auto</button></label>
+      </div>
+      <p id="resTitle" class="hint">Run an analysis to see results by façade orientation.</p>
+      <table class="stats" id="stats"></table>
+      <button type="button" id="export" class="ghost">Export image</button>
+    </section>
+  </aside>
+
+  <main id="stage">
+    <div id="cesium"></div>
+    <canvas id="view"></canvas>
+    <div id="info" class="overlay"></div>
+    <div id="legend" class="overlay"></div>
+    <svg id="north" class="overlay" viewBox="-23 -23 46 46" aria-label="North arrow">
+      <circle r="21" fill="rgba(255,255,255,.92)" stroke="#d6dde0"/>
+      <g id="northRot"><path d="M0,-16 L6,6 L0,2 L-6,6 Z" fill="#1c2a33"/><text y="-6" x="0" text-anchor="middle" font-size="8" font-family="IBM Plex Mono" fill="#fff" transform="translate(0,12)">N</text></g>
+    </svg>
+    <div id="views">
+      <button type="button" data-view="iso">3D</button>
+      <button type="button" data-view="top">Top</button>
+      <button type="button" data-view="fit">Fit</button>
+    </div>
+    <div id="progress" class="overlay">
+      <div class="t" id="progT">Calculating…</div>
+      <div class="track"><div class="fill" id="progF"></div></div>
+      <div class="row"><span id="progP">0%</span><button type="button" id="cancel" class="ghost">Cancel</button></div>
+    </div>
+    <div id="toast" class="overlay"></div>
+  </main>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-label="Exported image">
+  <div class="box">
+    <div class="row" style="justify-content:space-between">
+      <strong>Right-click or long-press the image to save it</strong>
+      <button type="button" id="closeModal" class="ghost">Close</button>
+    </div>
+    <img id="exportImg" alt="Exported analysis image">
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshBVH } from 'three-mesh-bvh';
+
+/* ================= constants & data ================= */
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DIM = [31,28,31,30,31,30,31,31,30,31,30,31];
+const doyOf = (m, d) => DIM.slice(0, m - 1).reduce((a, b) => a + b, 0) + d;
+// Approximate island coordinates (decimal degrees). Edit lat/lon for exact sites.
+const ISLANDS = [
+  ['Malé', 4.1755, 73.5093], ['Hulhumalé', 4.2105, 73.5400], ['Villimalé', 4.1730, 73.4850],
+  ['K. Maafushi', 3.9417, 73.4900], ['K. Thulusdhoo', 4.3747, 73.6495],
+  ['B. Dharavandhoo', 5.1585, 73.1306], ['B. Eydhafushi', 5.1033, 73.0706],
+  ['Lh. Naifaru', 5.4440, 73.3657], ['HDh. Kulhudhuffushi', 6.6222, 73.0700], ['HDh. Hanimaadhoo', 6.7480, 73.1700],
+  ['ADh. Mahibadhoo', 3.7570, 72.9689], ['Dh. Kudahuvadhoo', 2.6710, 72.8940],
+  ['L. Fonadhoo', 1.8338, 73.5025], ['GDh. Thinadhoo', 0.5300, 72.9960],
+  ['Gn. Fuvahmulah', -0.2989, 73.4240], ['S. Hithadhoo (Addu)', -0.6036, 73.0886]
+];
+const PERIODS = {
+  day: { label: 'Selected day' },
+  ne: { label: 'NE monsoon · Iruvai (Dec–Mar)', months: [12, 1, 2, 3] },
+  sw: { label: 'SW monsoon · Hulhangu (May–Oct)', months: [5, 6, 7, 8, 9, 10] },
+  year: { label: 'Full year', months: [1,2,3,4,5,6,7,8,9,10,11,12] }
+};
+// Typical prevailing winds around Malé (approximate). Upload an EPW for measured data.
+const WIND = {
+  ne: { label: 'NE monsoon', from: 60, speed: 4.5, months: [12, 1, 2, 3] },
+  sw: { label: 'SW monsoon', from: 255, speed: 5.5, months: [5, 6, 7, 8, 9, 10] },
+  tr: { label: 'Transition', from: 270, speed: 2.5, months: [4, 11] }
+};
+// Ladybug-style gradient
+const PAL = [[75,107,169],[115,147,202],[170,200,247],[193,213,208],[245,239,103],[252,230,74],[239,156,21],[234,123,0],[234,74,0],[234,38,0]];
+function palRGB(t) {
+  t = Math.min(1, Math.max(0, t)) * (PAL.length - 1);
+  const i = Math.min(PAL.length - 2, Math.floor(t)), f = t - i, a = PAL[i], b = PAL[i + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+const $ = id => document.getElementById(id);
+
+/* ================= state ================= */
+const S = {
+  lat: 4.1755, lon: 73.5093, tz: 5, place: 'Malé',
+  month: 3, day: 21, hour: 9, mode: 'sun',
+  grid: 1, north: 0, units: 'auto', up: 'auto',
+  epw: null, legendMin: null, legendMax: null
+};
+let rawGeom = null, rawFormat = 'demo', modelName = 'Demo house';
+let geom = null, bvh = null, bounds = null, groundHalf = 30, eps = 0.02;
+let samples = null;
+let results = { hours: null, rad: null };
+let job = null;
+
+/* ================= three.js scene ================= */
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0);
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf6f7f6);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0xcfc8b8, 1.3);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.4);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.bias = -0.0004;
+sunLight.shadow.normalBias = 0.02;
+scene.add(sunLight, sunLight.target);
+
+const modelMat = new THREE.MeshStandardMaterial({ color: 0xebe9e4, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+const groundMat = new THREE.MeshStandardMaterial({ color: 0xdcd6c6, roughness: 1 });
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x46525b, transparent: true, opacity: 0.5 });
+const anaMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const shadowMat = new THREE.ShadowMaterial({ opacity: 0.4 });
+let modelMesh = null, edgeLines = null, groundMesh = null, anaMesh = null, sunPathGroup = null, sunBall = null, windMesh = null;
+
+function resize() {
+  const r = $('stage').getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / Math.max(1, r.height);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe($('stage'));
+
+/* ================= sun position (NOAA) ================= */
+function sunPos(doy, hour, lat = S.lat, lon = S.lon, tz = S.tz) {
+  const g = 2 * Math.PI / 365 * (doy - 1 + (hour - 12) / 24);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const tst = hour * 60 + eqt + 4 * lon - 60 * tz;
+  const ha = (tst / 4 - 180) * D2R;
+  const phi = lat * D2R;
+  const cz = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(ha);
+  const zen = Math.acos(Math.min(1, Math.max(-1, cz)));
+  const alt = Math.PI / 2 - zen;
+  let az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(phi) - Math.tan(decl) * Math.cos(phi)) + Math.PI;
+  const ca = Math.cos(alt);
+  // scene: +X east, -Z north, +Y up
+  return { alt: alt * R2D, az: (az * R2D + 360) % 360, v: [Math.sin(az) * ca, Math.sin(alt), -Math.cos(az) * ca] };
+}
+function sunTimes(doy) {
+  let rise = null, set = null, noon = 12, best = -99;
+  for (let t = 4; t <= 20; t += 0.01) {
+    const a = sunPos(doy, t).alt;
+    if (rise === null && a > -0.83) rise = t;
+    if (rise !== null && set === null && a < -0.83 && t > 12) set = t;
+    if (a > best) { best = a; noon = t; }
+  }
+  return { rise, set, noon, maxAlt: best };
+}
+const fmtT = h => { if (h == null) return '–'; const m = Math.round(h * 60); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+
+/* ================= irradiance ================= */
+function clearSky(altDeg) {
+  if (altDeg <= 0) return { dni: 0, dhi: 0, ghi: 0 };
+  const s = Math.sin(altDeg * D2R);
+  const am = 1 / (s + 0.50572 * Math.pow(altDeg + 6.07995, -1.6364));
+  const dni = 1353 * Math.pow(0.7, Math.pow(am, 0.678));
+  const dhi = 0.14 * dni * Math.max(0.3, s) + 20 * s;
+  return { dni, dhi, ghi: dni * s + dhi };
+}
+function irradiance(altDeg, month, hourIdx) {
+  if (S.epw) {
+    const r = S.epw.monthHour[month - 1][hourIdx];
+    if (altDeg <= 0.5) return { dni: 0, dhi: r.dhi, ghi: r.ghi };
+    return r;
+  }
+  return clearSky(altDeg);
+}
+
+/* ================= EPW ================= */
+function parseEPW(text) {
+  const lines = text.split(/\r?\n/);
+  const loc = lines[0].split(',');
+  if (loc[0].trim().toUpperCase() !== 'LOCATION') throw new Error('This does not look like an EPW file.');
+  const out = { city: loc[1], country: loc[3], lat: +loc[6], lon: +loc[7], tz: +loc[8], rows: [] };
+  const acc = Array.from({ length: 12 }, () => Array.from({ length: 24 }, () => ({ dni: 0, dhi: 0, ghi: 0, n: 0 })));
+  for (let i = 8; i < lines.length; i++) {
+    const f = lines[i].split(',');
+    if (f.length < 22) continue;
+    const m = +f[1], h = +f[3] - 1;
+    if (!(m >= 1 && m <= 12 && h >= 0 && h < 24)) continue;
+    const ghi = +f[13], dni = +f[14], dhi = +f[15], wd = +f[20], ws = +f[21];
+    const c = acc[m - 1][h];
+    c.ghi += ghi < 9999 ? ghi : 0; c.dni += dni < 9999 ? dni : 0; c.dhi += dhi < 9999 ? dhi : 0; c.n++;
+    if (wd <= 360 && ws < 99) out.rows.push([m, wd, ws]);
+  }
+  out.monthHour = acc.map(mm => mm.map(c => ({ dni: c.n ? c.dni / c.n : 0, dhi: c.n ? c.dhi / c.n : 0, ghi: c.n ? c.ghi / c.n : 0 })));
+  return out;
+}
+function epwWind(months) {
+  const bins = new Array(16).fill(0), spd = new Array(16).fill(0);
+  let calm = 0, tot = 0, sumS = 0;
+  for (const [m, wd, ws] of S.epw.rows) {
+    if (!months.includes(m)) continue;
+    tot++;
+    if (ws < 0.5) { calm++; continue; }
+    const b = Math.round(wd / 22.5) % 16;
+    bins[b]++; spd[b] += ws; sumS += ws;
+  }
+  let best = 0; bins.forEach((v, i) => { if (v > bins[best]) best = i; });
+  return { bins, spd, calm, tot, from: best * 22.5, speed: bins[best] ? spd[best] / bins[best] : 3, mean: tot ? sumS / tot : 0 };
+}
+
+/* ================= model loading ================= */
+function collectGeometry(obj) {
+  obj.updateMatrixWorld(true);
+  const parts = [];
+  obj.traverse(o => {
+    if (o.isMesh && o.geometry && o.geometry.attributes.position) {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const ng = new THREE.BufferGeometry();
+      ng.setAttribute('position', g.attributes.position.clone());
+      ng.applyMatrix4(o.matrixWorld);
+      parts.push(ng);
+    }
+  });
+  if (!parts.length) throw new Error('No mesh geometry found in this file.');
+  return parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+}
+
+function demoGeometry() {
+  const boxes = [
+    // main house, two storeys, with roof slab overhanging to the west and south
+    [14, 7, 9, 0, 3.5, 0], [17, 0.3, 11.5, -1.2, 7.15, 0.8],
+    // stair / water-tank tower
+    [3, 10.5, 3, 5, 5.25, -3],
+    // west veranda canopy + columns
+    [3.5, 0.25, 7, -8.75, 3.3, 0], [0.3, 3.2, 0.3, -10.3, 1.6, -3.3], [0.3, 3.2, 0.3, -10.3, 1.6, 3.3],
+    // dense Malé-style neighbours
+    [9, 13, 11, -21, 6.5, -4], [13, 10, 8, 3, 5, 17], [8, 16, 9, 18, 8, -9], [10, 7, 7, 0, 3.5, -16]
+  ];
+  const gs = boxes.map(([w, h, d, x, y, z]) => {
+    const b = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', b.attributes.position.clone());
+    g.translate(x, y, z);
+    return g;
+  });
+  return mergeGeometries(gs, false);
+}
+
+async function loadFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  toast('Reading ' + file.name + '…');
+  const buf = await file.arrayBuffer();
+  const text = () => new TextDecoder().decode(buf);
+  let obj;
+  if (ext === 'obj') {
+    const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
+    obj = new OBJLoader().parse(text());
+  } else if (ext === 'glb' || ext === 'gltf') {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    obj = await new Promise((res, rej) => new GLTFLoader().parse(ext === 'glb' ? buf : text(), '', g => res(g.scene), e => rej(new Error('Could not read this glTF. Export it as a single .glb file.'))));
+  } else if (ext === 'stl') {
+    const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
+    obj = new THREE.Mesh(new STLLoader().parse(buf));
+  } else if (ext === 'dae') {
+    const { ColladaLoader } = await import('three/addons/loaders/ColladaLoader.js');
+    obj = new ColladaLoader().parse(text(), '').scene;
+  } else if (ext === '3ds') {
+    const { TDSLoader } = await import('three/addons/loaders/TDSLoader.js');
+    obj = new TDSLoader().parse(buf, '');
+  } else throw new Error('Unsupported file type .' + ext + '. Use OBJ, GLB, STL, DAE or 3DS.');
+  rawGeom = collectGeometry(obj);
+  rawFormat = ext;
+  modelName = file.name.replace(/\.[^.]+$/, '');
+  // Collada scenes are already converted to Y-up by the loader
+  setModelFromRaw();
+}
+
+function setModelFromRaw() {
+  cancelJob();
+  clearWind(); $('runW').textContent = 'Run wind simulation';
+  const g = rawGeom.clone();
+  // up axis
+  let up = S.up;
+  if (up === 'auto') up = (rawFormat === 'stl' || rawFormat === '3ds') ? 'z' : 'y';
+  if (up === 'z') g.rotateX(-Math.PI / 2);
+  // units
+  g.computeBoundingBox();
+  const sz = new THREE.Vector3(); g.boundingBox.getSize(sz);
+  const ext = Math.max(sz.x, sz.y, sz.z);
+  let units = S.units;
+  if (units === 'auto') units = rawFormat === 'demo' ? 'm' : ext > 3000 ? 'mm' : ext > 400 ? 'cm' : 'm';
+  const scale = { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048 }[units];
+  g.scale(scale, scale, scale);
+  // centre on origin, sit on ground
+  g.computeBoundingBox();
+  const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
+  g.translate(-c.x, -g.boundingBox.min.y, -c.z);
+  // rotate clockwise (plan view) to true north
+  if (S.north) g.rotateY(-S.north * D2R);
+  g.computeBoundingBox();
+  geom = g;
+  bounds = g.boundingBox.clone();
+  bounds.getSize(sz);
+  const triCount = g.attributes.position.count / 3;
+  $('modelInfo').textContent = `${modelName} · ${triCount.toLocaleString()} triangles · ${sz.x.toFixed(1)} × ${sz.z.toFixed(1)} m plan · ${sz.y.toFixed(1)} m high` + (S.units === 'auto' && rawFormat !== 'demo' ? ` · units read as ${units}` : '');
+  const span = Math.max(sz.x, sz.z);
+  groundHalf = span / 2 + Math.max(12, span * 0.6);
+  eps = Math.max(0.01, span * 2e-4);
+  // BVH on a copy (BVH reorders the index)
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', g.attributes.position.clone());
+  bvh = new MeshBVH(bg, { maxLeafTris: 8 });
+  buildDisplay();
+  buildSamples();
+  results = { hours: null, rad: null };
+  frame('iso');
+  updateSun();
+  refreshMode();
+  if (sz.y > 300 || span > 3000) toast('This model looks very large. Check the units setting.');
+}
+
+/* ================= display objects ================= */
+function disposeObj(o) { if (!o) return; scene.remove(o); o.geometry && o.geometry.dispose(); }
+function buildDisplay() {
+  [modelMesh, edgeLines, groundMesh].forEach(disposeObj);
+  const dg = geom.clone(); dg.computeVertexNormals();
+  modelMesh = new THREE.Mesh(dg, modelMat);
+  modelMesh.castShadow = true; modelMesh.receiveShadow = true;
+  scene.add(modelMesh);
+  if (geom.attributes.position.count / 3 < 250000) {
+    edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), edgeMat);
+    scene.add(edgeLines);
+  } else edgeLines = null;
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(groundHalf * 2, groundHalf * 2).rotateX(-Math.PI / 2), groundMat);
+  groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
+  sunLight.shadow.camera.left = sunLight.shadow.camera.bottom = -groundHalf * 1.2;
+  sunLight.shadow.camera.right = sunLight.shadow.camera.top = groundHalf * 1.2;
+  sunLight.shadow.camera.near = 0.5; sunLight.shadow.camera.far = groundHalf * 8;
+  sunLight.shadow.camera.updateProjectionMatrix();
+  buildSunPath();
+}
+
+function makeLabel(txt, color = '#1c2a33') {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); x.fillStyle = color; x.font = '600 40px IBM Plex Mono, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 32, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+  return s;
+}
+function buildSunPath() {
+  if (sunPathGroup) { scene.remove(sunPathGroup); sunPathGroup.traverse(o => { o.geometry && o.geometry.dispose(); }); }
+  const R = groundHalf * 0.92, grp = new THREE.Group();
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x8a959d, transparent: true, opacity: 0.55 });
+  const toV = v => new THREE.Vector3(v[0] * R, v[1] * R, v[2] * R);
+  // date arcs (21st of each month)
+  for (let m = 1; m <= 12; m++) {
+    const pts = [], doy = doyOf(m, 21);
+    for (let t = 4; t <= 20; t += 0.1) { const p = sunPos(doy, t); if (p.alt > 0) pts.push(toV(p.v)); }
+    if (pts.length > 1) grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+  }
+  // hour analemmas
+  for (let h = 6; h <= 18; h++) {
+    const pts = [];
+    for (let d = 1; d <= 366; d += 4) { const p = sunPos(Math.min(d, 365), h); if (p.alt > 0) pts.push(toV(p.v)); }
+    if (pts.length > 1) grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    const lp = sunPos(doyOf(3, 21), h); if (lp.alt > 4) { const l = makeLabel(String(h), '#5f6e78'); l.position.copy(toV(lp.v)).multiplyScalar(1.04); l.scale.setScalar(R * 0.06); grp.add(l); }
+  }
+  // compass ring
+  const ring = [];
+  for (let a = 0; a <= 360; a += 3) ring.push(new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R));
+  grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: 0x1c2a33 })));
+  const ticks = [];
+  for (let a = 0; a < 360; a += 15) { const k = a % 90 === 0 ? 0.92 : 0.96; ticks.push(new THREE.Vector3(Math.sin(a * D2R) * R * k, 0.05, -Math.cos(a * D2R) * R * k), new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R)); }
+  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: 0x1c2a33 })));
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { const l = makeLabel(t); l.position.set(Math.sin(a * D2R) * R * 1.08, 0.5, -Math.cos(a * D2R) * R * 1.08); l.scale.setScalar(R * 0.09); grp.add(l); });
+  // today's arc
+  const todayMat = new THREE.LineBasicMaterial({ color: 0xe8892b });
+  const today = new THREE.Line(new THREE.BufferGeometry(), todayMat); today.name = 'today'; grp.add(today);
+  sunBall = new THREE.Mesh(new THREE.SphereGeometry(R * 0.025, 20, 12), new THREE.MeshBasicMaterial({ color: 0xe8892b }));
+  grp.add(sunBall);
+  sunPathGroup = grp; scene.add(grp);
+}
+
+/* ================= analysis samples ================= */
+function subdivide(src, g, cap) {
+  const out = []; const g2 = g * g; const stack = [];
+  for (let i = 0; i < src.length; i += 9) {
+    stack.push(src[i], src[i + 1], src[i + 2], src[i + 3], src[i + 4], src[i + 5], src[i + 6], src[i + 7], src[i + 8]);
+    while (stack.length) {
+      const t = stack.splice(stack.length - 9, 9);
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = t;
+      const ab = (bx - ax) ** 2 + (by - ay) ** 2 + (bz - az) ** 2;
+      const bc = (cx - bx) ** 2 + (cy - by) ** 2 + (cz - bz) ** 2;
+      const ca = (ax - cx) ** 2 + (ay - cy) ** 2 + (az - cz) ** 2;
+      const mx = Math.max(ab, bc, ca);
+      if (mx <= g2) {
+        // skip degenerate
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (nx * nx + ny * ny + nz * nz > 1e-12) { for (let k = 0; k < 9; k++) out.push(t[k]); if (out.length / 9 > cap) return null; }
+        continue;
+      }
+      if (mx === ab) { const mx_ = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2; stack.push(ax, ay, az, mx_, my, mz, cx, cy, cz, mx_, my, mz, bx, by, bz, cx, cy, cz); }
+      else if (mx === bc) { const mx_ = (bx + cx) / 2, my = (by + cy) / 2, mz = (bz + cz) / 2; stack.push(ax, ay, az, bx, by, bz, mx_, my, mz, ax, ay, az, mx_, my, mz, cx, cy, cz); }
+      else { const mx_ = (cx + ax) / 2, my = (cy + ay) / 2, mz = (cz + az) / 2; stack.push(ax, ay, az, bx, by, bz, mx_, my, mz, mx_, my, mz, bx, by, bz, cx, cy, cz); }
+    }
+  }
+  return new Float32Array(out);
+}
+
+function buildSamples() {
+  const src = geom.attributes.position.array;
+  const nTri = src.length / 9;
+  const CAP = 90000;
+  let g = S.grid, tris = null, note = '';
+  if (nTri > 60000) { tris = new Float32Array(src); note = 'Large model: analysing original triangles.'; }
+  else {
+    for (let a = 0; a < 6 && !tris; a++) { tris = subdivide(src, g, CAP); if (!tris) g *= 1.6; }
+    if (!tris) { tris = new Float32Array(src); g = S.grid; }
+    if (g > S.grid * 1.01) note = `Grid coarsened to ${g.toFixed(1)} m to keep it fast.`;
+  }
+  const nb = tris.length / 9;
+  const ng1 = Math.max(24, Math.min(150, Math.round(groundHalf * 2 / Math.max(g, 0.75))));
+  const cs = groundHalf * 2 / ng1, ng = ng1 * ng1;
+  const N = nb + ng;
+  const pos = new Float32Array((nb + 2 * ng) * 9);
+  pos.set(tris, 0);
+  const P = new Float32Array(N * 3), Nr = new Float32Array(N * 3), area = new Float32Array(N);
+  for (let i = 0; i < nb; i++) {
+    const o = i * 9;
+    const ax = tris[o], ay = tris[o + 1], az = tris[o + 2], bx = tris[o + 3], by = tris[o + 4], bz = tris[o + 5], cx = tris[o + 6], cy = tris[o + 7], cz = tris[o + 8];
+    P[i * 3] = (ax + bx + cx) / 3; P[i * 3 + 1] = (ay + by + cy) / 3; P[i * 3 + 2] = (az + bz + cz) / 3;
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    area[i] = l / 2;
+    Nr[i * 3] = nx / l; Nr[i * 3 + 1] = ny / l; Nr[i * 3 + 2] = nz / l;
+  }
+  let k = nb * 9;
+  for (let r = 0; r < ng1; r++) for (let c = 0; c < ng1; c++) {
+    const x0 = -groundHalf + c * cs, z0 = -groundHalf + r * cs, x1 = x0 + cs, z1 = z0 + cs;
+    pos.set([x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0], k); k += 18;
+    const i = nb + r * ng1 + c;
+    P[i * 3] = x0 + cs / 2; P[i * 3 + 1] = 0; P[i * 3 + 2] = z0 + cs / 2;
+    Nr[i * 3 + 1] = 1; area[i] = cs * cs;
+  }
+  samples = { N, nb, ng, P, Nr, area, svf: null, grid: g, note };
+  disposeObj(anaMesh);
+  const ag = new THREE.BufferGeometry();
+  ag.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  ag.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.length / 3 * 4).fill(1), 4));
+  anaMesh = new THREE.Mesh(ag, anaMat);
+  anaMesh.visible = false;
+  scene.add(anaMesh);
+  if (note) toast(note);
+}
+
+/* ================= ray casting ================= */
+const _ray = new THREE.Ray(), _hit = new THREE.Vector3();
+const castCb = {
+  intersectsBounds: box => _ray.intersectsBox(box),
+  intersectsTriangle: tri => _ray.intersectTriangle(tri.a, tri.b, tri.c, false, _hit) !== null
+};
+function occluded(ox, oy, oz, dx, dy, dz) {
+  _ray.origin.set(ox, oy, oz); _ray.direction.set(dx, dy, dz);
+  return bvh.shapecast(castCb);
+}
+// cosine-weighted hemisphere directions (local frame, z = normal)
+const HEMI = (() => {
+  const K = 20, out = [], ga = Math.PI * (3 - Math.sqrt(5));
+  for (let k = 0; k < K; k++) { const u = (k + 0.5) / K, r = Math.sqrt(u), p = k * ga; out.push([r * Math.cos(p), r * Math.sin(p), Math.sqrt(1 - u)]); }
+  return out;
+})();
+function openFrac(px, py, pz, nx, ny, nz) {
+  const ax = Math.abs(ny) < 0.9 ? 0 : 1, ay = Math.abs(ny) < 0.9 ? 1 : 0;
+  // t = normalize(cross(a, n))
+  let tx = ay * nz - 0 * ny, ty = 0 * nx - ax * nz, tz = ax * ny - ay * nx;
+  const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+  const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+  const ox = px + nx * eps, oy = py + ny * eps, oz = pz + nz * eps;
+  let open = 0, sky = 0;
+  for (const [lx, ly, lz] of HEMI) {
+    const dx = tx * lx + bx * ly + nx * lz, dy = ty * lx + by * ly + ny * lz, dz = tz * lx + bz * ly + nz * lz;
+    if (!occluded(ox, oy, oz, dx, dy, dz)) { open++; if (dy > 0) sky++; }
+  }
+  return [open / HEMI.length, sky / HEMI.length];
+}
+
+/* ================= chunked jobs ================= */
+function cancelJob() { if (job) job.cancelled = true; job = null; showProgress(false); }
+function showProgress(on, title) {
+  $('progress').style.display = on ? 'block' : 'none';
+  if (title) $('progT').textContent = title;
+  setProgress(0);
+}
+function setProgress(f) { $('progF').style.width = (f * 100).toFixed(1) + '%'; $('progP').textContent = Math.round(f * 100) + '%'; }
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function forChunks(n, fn, me, from = 0, to = 1) {
+  let t0 = performance.now();
+  for (let i = 0; i < n; i++) {
+    fn(i);
+    if (performance.now() - t0 > 30) { setProgress(from + (to - from) * i / n); await tick(); if (me.cancelled) return false; t0 = performance.now(); }
+  }
+  return true;
+}
+async function ensureSvf(me, to) {
+  if (samples.svf) return true;
+  const { N, nb, P, Nr } = samples;
+  const svf = new Float32Array(N), hidden = new Uint8Array(N);
+  const ok = await forChunks(N, i => {
+    const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2];
+    let nx = Nr[i * 3], ny = Nr[i * 3 + 1], nz = Nr[i * 3 + 2];
+    let [o1, s1] = openFrac(px, py, pz, nx, ny, nz);
+    if (i < nb && o1 < 0.3) {
+      const [o2, s2] = openFrac(px, py, pz, -nx, -ny, -nz);
+      if (o2 > o1 + 0.2) { Nr[i * 3] = -nx; Nr[i * 3 + 1] = -ny; Nr[i * 3 + 2] = -nz; s1 = s2; }
+      else if (o1 < 0.06 && o2 < 0.06) hidden[i] = 1;
+    }
+    svf[i] = s1;
+  }, me, 0, to);
+  if (ok) { samples.svf = svf; samples.hidden = hidden; }
+  return ok;
+}
+
+function sunSteps(periodKey) {
+  const steps = [];
+  let days = 1, label;
+  if (periodKey === 'day') {
+    const doy = doyOf(S.month, S.day);
+    for (let t = 0; t < 24; t += 0.25) {
+      const sp = sunPos(doy, t + 0.125);
+      const irr = irradiance(sp.alt, S.month, Math.floor(t));
+      if (sp.alt <= 0.5) { steps.push({ v: null, w: 0.25, ...irr }); continue; }
+      steps.push({ v: sp.v, w: 0.25, ...irr });
+    }
+    label = `${S.day} ${MONTHS[S.month - 1]}`;
+  } else {
+    const P = PERIODS[periodKey]; days = 0;
+    for (const m of P.months) {
+      const doy = doyOf(m, 15); days += DIM[m - 1];
+      for (let h = 0; h < 24; h++) {
+        const sp = sunPos(doy, h + 0.5);
+        const irr = irradiance(sp.alt, m, h);
+        steps.push({ v: sp.alt > 0.5 ? sp.v : null, w: DIM[m - 1], ...irr });
+      }
+    }
+    label = P.label;
+  }
+  return { steps, days, label };
+}
+
+async function runSun(kind) {
+  if (!geom) return;
+  cancelJob();
+  const me = job = { cancelled: false };
+  showProgress(true, kind === 'hours' ? 'Calculating sun hours…' : 'Calculating radiation…');
+  await tick();
+  if (!await ensureSvf(me, 0.35)) return;
+  const periodKey = $(kind === 'hours' ? 'periodH' : 'periodR').value;
+  const { steps, days, label } = sunSteps(periodKey);
+  const lit = steps.filter(s => s.v);
+  let sumD = 0, sumG = 0; for (const s of steps) { sumD += s.dhi * s.w; sumG += s.ghi * s.w; }
+  const { N, P, Nr, svf } = samples;
+  const vals = new Float32Array(N);
+  const albedo = 0.25;
+  const ok = await forChunks(N, i => {
+    const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = Nr[i * 3], ny = Nr[i * 3 + 1], nz = Nr[i * 3 + 2];
+    const ox = px + nx * eps, oy = py + ny * eps, oz = pz + nz * eps;
+    let h = 0, e = 0;
+    for (const s of lit) {
+      const c = nx * s.v[0] + ny * s.v[1] + nz * s.v[2];
+      if (c <= 0.0005) continue;
+      if (!occluded(ox, oy, oz, s.v[0], s.v[1], s.v[2])) { h += s.w; e += s.dni * c * s.w; }
+    }
+    if (kind === 'hours') vals[i] = periodKey === 'day' ? h : h / days;
+    else vals[i] = (e + sumD * svf[i] + sumG * albedo * (1 - svf[i])) / 1000;
+  }, me, 0.35, 1);
+  if (!ok) return;
+  job = null; showProgress(false);
+  const src = S.epw ? `EPW: ${S.epw.city}` : 'clear sky';
+  results[kind] = {
+    vals, periodKey, label,
+    title: kind === 'hours' ? (periodKey === 'day' ? 'Direct sun hours' : 'Direct sun hours (avg per day)') : 'Incident solar radiation',
+    unit: kind === 'hours' ? 'h' : (periodKey === 'day' ? 'kWh/m² per day' : 'kWh/m²'),
+    sub: `${label} · ${S.place} · ${src}`
+  };
+  S.legendMin = S.legendMax = null; $('lmin').value = $('lmax').value = '';
+  refreshMode();
+}
+
+/* ================= coloring & legend ================= */
+const _col = new THREE.Color();
+function setTriColor(arr, tri, r, g, b, a = 1) {
+  _col.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+  const o = tri * 12;
+  for (let k = 0; k < 12; k += 4) { arr[o + k] = _col.r; arr[o + k + 1] = _col.g; arr[o + k + 2] = _col.b; arr[o + k + 3] = a; }
+}
+function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function autoRange(vals) {
+  const s = Array.from(vals).sort((a, b) => a - b);
+  return [0, niceMax(s[Math.floor(s.length * 0.995)] || s[s.length - 1])];
+}
+function paintResult(res) {
+  const { nb, N } = samples;
+  const arr = anaMesh.geometry.attributes.color.array;
+  let [lo, hi] = autoRange(res.vals);
+  if (S.legendMin != null) lo = S.legendMin;
+  if (S.legendMax != null) hi = S.legendMax;
+  res.lo = lo; res.hi = hi;
+  for (let i = 0; i < N; i++) {
+    const [r, g, b] = palRGB((res.vals[i] - lo) / ((hi - lo) || 1));
+    if (i < nb) { if (samples.hidden[i]) setTriColor(arr, i, 205, 205, 200); else setTriColor(arr, i, r, g, b); }
+    else { const t = nb + (i - nb) * 2, ga = groundAlpha(); setTriColor(arr, t, r, g, b, ga); setTriColor(arr, t + 1, r, g, b, ga); }
+  }
+  anaMesh.geometry.attributes.color.needsUpdate = true;
+  drawLegend(res.title, res.unit, lo, hi);
+  renderStats(res);
+}
+function fmtNum(v) { const a = Math.abs(v); return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2); }
+function drawLegend(title, unit, lo, hi, extraKey) {
+  const L = $('legend');
+  let h = `<div class="ttl">${title} <span style="color:var(--muted)">(${unit})</span></div><div class="scale">`;
+  const n = 10;
+  for (let i = n; i >= 0; i--) {
+    const [r, g, b] = palRGB(i / n);
+    h += `<div class="sw" style="background:rgb(${r|0},${g|0},${b|0})"></div><div class="lab">${fmtNum(lo + (hi - lo) * i / n)}${i === n ? '+' : ''}</div>`;
+  }
+  h += '</div>' + (extraKey || '');
+  L.innerHTML = h; L.style.display = 'block';
+}
+function hideLegend() { $('legend').style.display = 'none'; }
+
+function renderStats(res) {
+  const { nb, N, Nr, area } = samples;
+  const cats = ['Roofs', 'N walls', 'NE walls', 'E walls', 'SE walls', 'S walls', 'SW walls', 'W walls', 'NW walls', 'Ground'];
+  const sum = new Float64Array(cats.length), aw = new Float64Array(cats.length);
+  for (let i = 0; i < N; i++) {
+    let c;
+    if (i >= nb) c = 9;
+    else if (samples.hidden[i]) continue;
+    else {
+      const ny = Nr[i * 3 + 1];
+      if (ny > 0.7) c = 0; else if (ny < -0.7) continue;
+      else { const az = (Math.atan2(Nr[i * 3], -Nr[i * 3 + 2]) * R2D + 360) % 360; c = 1 + Math.round(az / 45) % 8; }
+    }
+    sum[c] += res.vals[i] * area[i]; aw[c] += area[i];
+  }
+  const rows = cats.map((n, i) => [n, aw[i] > 0.01 ? sum[i] / aw[i] : null]).filter(r => r[1] !== null);
+  const mx = Math.max(...rows.map(r => r[1]), 1e-9);
+  $('resTitle').innerHTML = `<b style="color:var(--ink)">${res.title}</b> · ${res.sub}<br>Area-weighted average by surface (${res.unit}):`;
+  $('stats').innerHTML = rows.map(([n, v]) => `<tr><td>${n}</td><td><div class="bar" style="width:${(v / mx * 100).toFixed(1)}%"></div></td><td class="v">${fmtNum(v)}</td></tr>`).join('');
+}
+function clearStats(msg) { $('resTitle').textContent = msg; $('stats').innerHTML = ''; }
+
+/* ================= wind (2D lattice Boltzmann, D2Q9) ================= */
+const EX = [0, 1, 0, -1, 0, 1, -1, -1, 1], EY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+const WT = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36], OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+let W = null;
+function windParams() {
+  const s = $('season').value;
+  return { from: +$('wdir').value, speed: +$('wspd').value, h: Math.max(0.3, +$('wh').value || 1.5), season: s };
+}
+function setSeasonDefaults() {
+  const s = $('season').value;
+  if (s === 'custom') { drawRose(null); return; }
+  if (S.epw) { const w = epwWind(WIND[s].months); $('wdir').value = Math.round(w.from); $('wspd').value = w.speed.toFixed(1); drawRose(w); }
+  else { $('wdir').value = WIND[s].from; $('wspd').value = WIND[s].speed; drawRose(null); }
+}
+function drawRose(w) {
+  const c = $('rose');
+  if (!w) { c.style.display = 'none'; return; }
+  c.style.display = 'block';
+  const x = c.getContext('2d'), R = 180, cx = 220, cy = 220;
+  x.clearRect(0, 0, 440, 440);
+  const mx = Math.max(...w.bins) / (w.tot || 1);
+  x.strokeStyle = '#d6dde0'; x.lineWidth = 1;
+  for (let k = 1; k <= 4; k++) { x.beginPath(); x.arc(cx, cy, R * k / 4, 0, 7); x.stroke(); }
+  w.bins.forEach((v, i) => {
+    const f = (v / (w.tot || 1)) / (mx || 1), a0 = (i * 22.5 - 9 - 90) * D2R, a1 = (i * 22.5 + 9 - 90) * D2R;
+    const sp = v ? w.spd[i] / v : 0; const [r, g, b] = palRGB(sp / 8);
+    x.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+    x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, R * f, a0, a1); x.closePath(); x.fill();
+  });
+  x.fillStyle = '#1c2a33'; x.font = '600 22px IBM Plex Mono'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => x.fillText(t, cx + Math.sin(a * D2R) * (R + 22), cy - Math.cos(a * D2R) * (R + 22)));
+  x.font = '18px IBM Plex Mono'; x.fillStyle = '#5f6e78';
+  x.fillText(`calm ${Math.round(w.calm / (w.tot || 1) * 100)}% · mean ${w.mean.toFixed(1)} m/s`, cx, 432);
+}
+
+function setupWind() {
+  const { from, speed, h } = windParams();
+  const toB = (from + 180) * D2R;
+  const fx = Math.sin(toB), fz = -Math.cos(toB);
+  const phi = Math.atan2(-fz, fx);
+  const px = -Math.sin(phi), pz = -Math.cos(phi);
+  const sz = new THREE.Vector3(); bounds.getSize(sz);
+  const D = Math.max(8, Math.hypot(sz.x, sz.z));
+  const L = D * 4.2, Wd = D * 2.6;
+  let nx = 260, dx = L / nx, ny = Math.round(Wd / dx);
+  if (ny > 170) { ny = 170; }
+  const Wdom = ny * dx;
+  const Cx = fx * L * 0.2, Cz = fz * L * 0.2;
+  const Ox = Cx - fx * L / 2 - px * Wdom / 2, Oz = Cz - fz * L / 2 - pz * Wdom / 2;
+  const n = nx * ny;
+  const solid = new Uint8Array(n);
+  const ray = new THREE.Ray();
+  for (let j = 0; j < ny; j++) {
+    const sx = Ox + px * (j + 0.5) * dx - fx, sz2 = Oz + pz * (j + 0.5) * dx - fz;
+    ray.origin.set(sx, h, sz2); ray.direction.set(fx, 0, fz);
+    const hits = bvh.raycast(ray, THREE.DoubleSide).map(o => o.distance - 1).sort((a, b) => a - b);
+    for (const d of hits) { const i = Math.floor(d / dx); if (i >= 0 && i < nx) solid[j * nx + i] = 1; }
+    for (let k = 0; k + 1 < hits.length; k += 2) {
+      const i0 = Math.max(0, Math.floor(hits[k] / dx)), i1 = Math.min(nx - 1, Math.floor(hits[k + 1] / dx));
+      for (let i = i0; i <= i1; i++) solid[j * nx + i] = 1;
+    }
+  }
+  const u0 = 0.08, tau = 0.56;
+  const f = new Float32Array(9 * n), f2 = new Float32Array(9 * n);
+  const feq = k => WT[k] * (1 + 3 * EX[k] * u0 + 4.5 * (EX[k] * u0) ** 2 - 1.5 * u0 * u0);
+  for (let k = 0; k < 9; k++) { const v = feq(k); f.fill(v, k * n, (k + 1) * n); f2.fill(v, k * n, (k + 1) * n); }
+  const small = document.createElement('canvas'); small.width = nx; small.height = ny;
+  const big = document.createElement('canvas'); big.width = nx * 3; big.height = ny * 3;
+  const trail = document.createElement('canvas'); trail.width = big.width; trail.height = big.height;
+  const tex = new THREE.CanvasTexture(big); tex.colorSpace = THREE.SRGBColorSpace;
+  // plane in world coordinates
+  const y = h + 0.02;
+  const corner = (a, b) => [Ox + fx * a + px * b, y, Oz + fz * a + pz * b];
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...corner(0, 0), ...corner(L, 0), ...corner(L, Wdom), ...corner(0, 0), ...corner(L, Wdom), ...corner(0, Wdom)]), 3));
+  pg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
+  disposeObj(windMesh);
+  windMesh = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, opacity: map.on ? 0.82 : 0.96, depthWrite: false }));
+  windMesh.renderOrder = 2;
+  scene.add(windMesh);
+  const NP = 1400;
+  W = {
+    nx, ny, n, dx, f, f2, solid, u0, omega: 1 / tau, ux: new Float32Array(n), uy: new Float32Array(n),
+    sumU: new Float32Array(n), nAvg: 0, steps: 0, spf: 6, post: new Float64Array(9),
+    small, big, trail, tex, img: small.getContext('2d').createImageData(nx, ny),
+    ppx: new Float32Array(NP), ppy: new Float32Array(NP), page: new Float32Array(NP),
+    fx, fz, px, pz, Ox, Oz, L, Wdom, D, speed, h, from,
+    Uh: speed * Math.pow(Math.max(h, 1) / 10, 0.22), running: true
+  };
+  for (let i = 0; i < NP; i++) respawn(i, true);
+  // near-building zone (cells) for stats
+  W.zone = { i0: Math.floor((L * 0.3 - D * 0.9) / dx), i1: Math.floor((L * 0.3 + D * 1.3) / dx), j0: Math.floor((Wdom / 2 - D * 0.9) / dx), j1: Math.floor((Wdom / 2 + D * 0.9) / dx) };
+  paintFacadesWind();
+}
+function respawn(i, anywhere) {
+  const w = W;
+  for (let tries = 0; tries < 20; tries++) {
+    const x = anywhere ? Math.random() * (w.nx - 2) + 1 : Math.random() * 3 + 1, y = Math.random() * (w.ny - 1);
+    if (!w.solid[(y | 0) * w.nx + (x | 0)]) { w.ppx[i] = x; w.ppy[i] = y; w.page[i] = Math.random() * 200; return; }
+  }
+}
+function lbmStep() {
+  const { nx, ny, n, f, f2, solid, omega, ux: UX, uy: UY, u0, post } = W;
+  for (let y = 0; y < ny; y++) {
+    const yu = y === ny - 1 ? 0 : y + 1, yd = y === 0 ? ny - 1 : y - 1;
+    for (let x = 0; x < nx; x++) {
+      const i = y * nx + x;
+      if (solid[i]) continue;
+      const f0 = f[i], f1 = f[n + i], f2_ = f[2 * n + i], f3 = f[3 * n + i], f4 = f[4 * n + i], f5 = f[5 * n + i], f6 = f[6 * n + i], f7 = f[7 * n + i], f8 = f[8 * n + i];
+      const rho = f0 + f1 + f2_ + f3 + f4 + f5 + f6 + f7 + f8;
+      const ux = (f1 + f5 + f8 - f3 - f6 - f7) / rho, uy = (f2_ + f5 + f6 - f4 - f7 - f8) / rho;
+      UX[i] = ux; UY[i] = uy;
+      const u2 = 1.5 * (ux * ux + uy * uy);
+      const a = ux + uy, b = uy - ux;
+      post[0] = f0 + omega * (WT[0] * rho * (1 - u2) - f0);
+      post[1] = f1 + omega * (WT[1] * rho * (1 + 3 * ux + 4.5 * ux * ux - u2) - f1);
+      post[2] = f2_ + omega * (WT[2] * rho * (1 + 3 * uy + 4.5 * uy * uy - u2) - f2_);
+      post[3] = f3 + omega * (WT[3] * rho * (1 - 3 * ux + 4.5 * ux * ux - u2) - f3);
+      post[4] = f4 + omega * (WT[4] * rho * (1 - 3 * uy + 4.5 * uy * uy - u2) - f4);
+      post[5] = f5 + omega * (WT[5] * rho * (1 + 3 * a + 4.5 * a * a - u2) - f5);
+      post[6] = f6 + omega * (WT[6] * rho * (1 + 3 * b + 4.5 * b * b - u2) - f6);
+      post[7] = f7 + omega * (WT[7] * rho * (1 - 3 * a + 4.5 * a * a - u2) - f7);
+      post[8] = f8 + omega * (WT[8] * rho * (1 - 3 * b + 4.5 * b * b - u2) - f8);
+      for (let k = 0; k < 9; k++) {
+        const xx = x + EX[k];
+        if (xx < 0 || xx >= nx) continue;
+        const yy = EY[k] === 0 ? y : EY[k] > 0 ? yu : yd;
+        const nb = yy * nx + xx;
+        if (solid[nb]) f2[OPP[k] * n + i] = post[k];
+        else f2[k * n + nb] = post[k];
+      }
+    }
+  }
+  // inflow (equilibrium at u0) and zero-gradient outflow
+  const u2 = 1.5 * u0 * u0;
+  for (let y = 0; y < ny; y++) {
+    const i = y * nx, o = y * nx + nx - 1;
+    for (let k = 0; k < 9; k++) {
+      const eu = EX[k] * u0;
+      f2[k * n + i] = WT[k] * (1 + 3 * eu + 4.5 * eu * eu - u2);
+      f2[k * n + o] = f2[k * n + o - 1];
+    }
+  }
+  W.f = f2; W.f2 = f;
+  W.steps++;
+}
+function windFrame() {
+  if (!W) return;
+  if (W.running) {
+    const t0 = performance.now();
+    for (let s = 0; s < W.spf; s++) {
+      lbmStep();
+      if (W.steps > 500) { const { n, ux, uy, sumU } = W; for (let i = 0; i < n; i++) sumU[i] += Math.hypot(ux[i], uy[i]); W.nAvg++; }
+    }
+    const dt = performance.now() - t0;
+    if (dt > 28 && W.spf > 2) W.spf--; else if (dt < 14 && W.spf < 14) W.spf++;
+    if (!isFinite(W.ux[(W.ny >> 1) * W.nx + 2])) { W.running = false; toast('Simulation became unstable. Try a coarser grid or a lower height.'); }
+  }
+  drawWind();
+  if (W.steps % 30 < W.spf) windStats();
+}
+function drawWind() {
+  const { nx, ny, n, ux, uy, solid, img, small, big, trail, sumU, nAvg, u0 } = W;
+  const avg = $('wAvg').checked && nAvg > 0;
+  const d = img.data;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const i = y * nx + x, o = ((ny - 1 - y) * nx + x) * 4;
+    if (solid[i]) { d[o] = 70; d[o + 1] = 82; d[o + 2] = 91; d[o + 3] = 255; continue; }
+    const s = (avg ? sumU[i] / nAvg : Math.hypot(ux[i], uy[i])) / u0;
+    const [r, g, b] = palRGB(s / 1.5);
+    d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 235;
+  }
+  small.getContext('2d').putImageData(img, 0, 0);
+  const bx = big.getContext('2d');
+  bx.imageSmoothingEnabled = true;
+  bx.clearRect(0, 0, big.width, big.height);
+  bx.drawImage(small, 0, 0, big.width, big.height);
+  if ($('wPart').checked) {
+    const tx = trail.getContext('2d');
+    tx.globalCompositeOperation = 'destination-out'; tx.fillStyle = 'rgba(0,0,0,0.14)'; tx.fillRect(0, 0, trail.width, trail.height);
+    tx.globalCompositeOperation = 'source-over'; tx.strokeStyle = 'rgba(255,255,255,0.85)'; tx.lineWidth = 1.2; tx.beginPath();
+    const adv = W.running ? Math.max(4, W.spf) * 1.0 : 0;
+    for (let p = 0; p < W.ppx.length; p++) {
+      const x = W.ppx[p], y = W.ppy[p];
+      const i = (y | 0) * nx + (x | 0);
+      const nxp = x + ux[i] * adv, nyp = y + uy[i] * adv;
+      W.page[p] += 1;
+      if (nxp < 0 || nxp >= nx - 1 || nyp < 0 || nyp >= ny - 1 || solid[(nyp | 0) * nx + (nxp | 0)] || W.page[p] > 260) { respawn(p, Math.random() < 0.5); continue; }
+      tx.moveTo(x * 3, (ny - y) * 3); tx.lineTo(nxp * 3, (ny - nyp) * 3);
+      W.ppx[p] = nxp; W.ppy[p] = nyp;
+    }
+    tx.stroke();
+    bx.drawImage(trail, 0, 0);
+  }
+  W.tex.needsUpdate = true;
+}
+function windStats() {
+  const { nx, ny, ux, uy, solid, sumU, nAvg, u0, dx, zone, Uh } = W;
+  const avg = nAvg > 0;
+  let calm = 0, fast = 0, tot = 0, sum = 0;
+  for (let j = Math.max(0, zone.j0); j < Math.min(ny, zone.j1); j++) for (let i = Math.max(0, zone.i0); i < Math.min(nx, zone.i1); i++) {
+    const k = j * nx + i; if (solid[k]) continue;
+    const s = (avg ? sumU[k] / nAvg : Math.hypot(ux[k], uy[k])) / u0;
+    tot++; sum += s; if (s < 0.5) calm++; else if (s > 1.2) fast++;
+  }
+  const a = dx * dx;
+  $('resTitle').innerHTML = `<b style="color:var(--ink)">Wind at ${W.h} m</b> · from ${Math.round(W.from)}° at ${W.speed} m/s (10 m) · ${S.place}<br>Around the building, ${avg ? 'time-averaged' : 'live'}:`;
+  $('stats').innerHTML = [
+    ['Free wind', `${Uh.toFixed(1)} m/s`],
+    ['Average', `${(sum / (tot || 1) * Uh).toFixed(1)} m/s`],
+    ['Still air', `${Math.round(calm * a).toLocaleString()} m²`, '< 50% of free wind'],
+    ['Gusty', `${Math.round(fast * a).toLocaleString()} m²`, '> 120% of free wind']
+  ].map(([n, v, h]) => `<tr><td>${n}</td><td style="color:var(--muted)">${h || ''}</td><td class="v">${v}</td></tr>`).join('');
+}
+function paintFacadesWind() {
+  const { nb, N, P, Nr } = samples;
+  const arr = anaMesh.geometry.attributes.color.array;
+  const wind = [205, 79, 46], side = [236, 232, 224], lee = [72, 116, 178];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  for (let i = 0; i < nb; i++) {
+    const nx = Nr[i * 3], ny = Nr[i * 3 + 1], nz = Nr[i * 3 + 2];
+    let e;
+    if (ny > 0.7) e = -0.45;
+    else if (ny < -0.7) e = 0;
+    else {
+      const hl = Math.hypot(nx, nz) || 1;
+      e = -(nx * W.fx + nz * W.fz) / hl;
+      if (e > 0 && occluded(P[i * 3] + nx * eps, P[i * 3 + 1] + ny * eps, P[i * 3 + 2] + nz * eps, -W.fx, 0, -W.fz)) e *= 0.3;
+    }
+    const c = e >= 0 ? mix(side, wind, e) : mix(side, lee, -e);
+    setTriColor(arr, i, c[0], c[1], c[2]);
+  }
+  const ga = map.on ? 0 : 1;
+  for (let i = nb; i < N; i++) { const t = nb + (i - nb) * 2; setTriColor(arr, t, 220, 214, 198, ga); setTriColor(arr, t + 1, 220, 214, 198, ga); }
+  anaMesh.geometry.attributes.color.needsUpdate = true;
+}
+function stopWind() { if (W) W.running = false; }
+function clearWind() { W = null; disposeObj(windMesh); windMesh = null; }
+
+/* ================= sun mode & mode switching ================= */
+function updateSun() {
+  const doy = doyOf(S.month, S.day);
+  const sp = sunPos(doy, S.hour);
+  const up = sp.alt > 0;
+  const D = groundHalf * 3;
+  sunLight.position.set(sp.v[0] * D, Math.max(sp.v[1], 0.02) * D, sp.v[2] * D);
+  sunLight.intensity = up ? 2.6 * Math.min(1, sp.alt / 12 + 0.25) : 0;
+  hemi.intensity = up ? 1.25 : 0.55;
+  if (sunPathGroup) {
+    const R = groundHalf * 0.92;
+    sunBall.position.set(sp.v[0] * R, sp.v[1] * R, sp.v[2] * R);
+    sunBall.visible = up;
+    const pts = []; for (let t = 4; t <= 20; t += 0.1) { const p = sunPos(doy, t); if (p.alt > 0) pts.push(new THREE.Vector3(p.v[0] * R, p.v[1] * R, p.v[2] * R)); }
+    const today = sunPathGroup.getObjectByName('today'); today.geometry.dispose(); today.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+  }
+  const st = sunTimes(doy);
+  $('timeOut').textContent = fmtT(S.hour);
+  $('sunReadout').innerHTML = `<dt>Altitude</dt><dd>${sp.alt.toFixed(1)}°${up ? '' : ' (below horizon)'}</dd><dt>Azimuth</dt><dd>${sp.az.toFixed(1)}° from north</dd><dt>Sunrise</dt><dd>${fmtT(st.rise)}</dd><dt>Solar noon</dt><dd>${fmtT(st.noon)} · ${st.maxAlt.toFixed(1)}° high, sun to the ${sunPos(doy, st.noon).az > 90 && sunPos(doy, st.noon).az < 270 ? 'south' : 'north'}</dd><dt>Sunset</dt><dd>${fmtT(st.set)}</dd>`;
+  updateInfo(sp);
+}
+function updateInfo(sp) {
+  sp = sp || sunPos(doyOf(S.month, S.day), S.hour);
+  const ns = S.lat >= 0 ? 'N' : 'S';
+  let line2 = '';
+  if (S.mode === 'sun') line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az`;
+  else if (S.mode === 'wind') line2 = W ? `Wind from ${Math.round(W.from)}° at ${W.speed} m/s · plane at ${W.h} m` : 'Wind: press Run';
+  else { const r = results[S.mode]; line2 = r ? `${r.title} · ${r.label}` : 'Press Calculate to run'; }
+  $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}`;
+}
+function refreshMode() {
+  const m = S.mode;
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
+  document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('on', p.dataset.pane === m));
+  $('dateBlock').classList.toggle('on', m !== 'wind');
+  const showRes = (m === 'hours' || m === 'rad') && results[m];
+  if (modelMesh) modelMesh.visible = !(showRes || m === 'wind');
+  if (anaMesh) anaMesh.visible = !!(showRes || (m === 'wind' && W));
+  if (m === 'wind' && !W && modelMesh) modelMesh.visible = true;
+  if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || (m === 'wind' && W)); }
+  scene.background = map.on ? null : new THREE.Color(0xf6f7f6);
+  if (windMesh) windMesh.material.opacity = map.on ? 0.82 : 0.96;
+  if (sunPathGroup) sunPathGroup.visible = m === 'sun' && $('sunpath').checked;
+  sunLight.castShadow = m === 'sun';
+  if (m !== 'wind') { if (windMesh) windMesh.visible = false; }
+  else if (windMesh) windMesh.visible = true;
+  if (showRes) paintResult(results[m]);
+  else if (m === 'wind' && W) {
+    paintFacadesWind();
+    drawLegend('Wind speed', 'm/s', 0, W.Uh * 1.5, '<div class="key"><i style="background:rgb(205,79,46)"></i>Windward façade<i style="background:rgb(236,232,224)"></i>Side / sheltered<i style="background:rgb(72,116,178)"></i>Leeward (suction)</div>');
+  } else {
+    hideLegend();
+    clearStats(m === 'sun' ? 'Run Sun hours, Radiation or Wind to see results by façade orientation.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
+  }
+  if (m === 'sun') updateSun();
+  updateInfo();
+}
+
+/* ================= camera ================= */
+function frame(view) {
+  if (!bounds) return;
+  if (map.on) { mapFrame(view); return; }
+  const sz = new THREE.Vector3(); bounds.getSize(sz);
+  const r = Math.max(groundHalf * 0.9, Math.hypot(sz.x, sz.y, sz.z));
+  const tgt = new THREE.Vector3(0, sz.y * 0.3, 0);
+  controls.target.copy(tgt);
+  if (view === 'top') camera.position.set(0.001, r * 2.4, 0.001 + r * 0.02);
+  else camera.position.set(r * 1.15, r * 0.95, r * 1.35);
+  camera.near = r / 200; camera.far = r * 40; camera.updateProjectionMatrix();
+  controls.update();
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3();
+function updateNorth() {
+  _a.copy(controls.target).project(camera);
+  _b.copy(controls.target).add(new THREE.Vector3(0, 0, -10)).project(camera);
+  const ang = Math.atan2((_b.x - _a.x) * camera.aspect, _b.y - _a.y) * R2D;
+  $('northRot').setAttribute('transform', `rotate(${ang.toFixed(1)})`);
+}
+
+/* ================= export ================= */
+function exportImage() {
+  if (map.on && map.viewer) { map.viewer.render(); syncThree(); }
+  renderer.render(scene, camera);
+  const src = renderer.domElement;
+  const Wd = 1600, scale = Wd / src.width, Hd = Math.round(src.height * scale);
+  const pad = 110;
+  const c = document.createElement('canvas'); c.width = Wd; c.height = Hd + pad;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+  if (map.on && map.viewer) x.drawImage(map.viewer.canvas, 0, pad, Wd, Hd);
+  x.drawImage(src, 0, pad, Wd, Hd);
+  let title = 'Sun & shadow', sub = $('info').innerText.split('\n').slice(1).join(' ');
+  let leg = null;
+  if ((S.mode === 'hours' || S.mode === 'rad') && results[S.mode]) { const r = results[S.mode]; title = r.title; sub = r.sub; leg = [r.lo, r.hi, r.unit]; }
+  if (S.mode === 'wind' && W) { title = `Wind speed at ${W.h} m`; sub = `From ${Math.round(W.from)}° at ${W.speed} m/s · ${S.place}`; leg = [0, W.Uh * 1.5, 'm/s']; }
+  x.fillStyle = '#1c2a33'; x.font = '700 40px Archivo, Arial'; x.textBaseline = 'top'; x.fillText(title, 36, 26);
+  x.font = '22px IBM Plex Mono, monospace'; x.fillStyle = '#5f6e78'; x.fillText(`${sub}  ·  ${modelName}`, 36, 74);
+  if (leg) {
+    const [lo, hi, unit] = leg, lx = Wd - 150, ly = pad + 30, sh = 26;
+    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(lx - 16, ly - 40, 150, 11 * sh + 56);
+    x.fillStyle = '#1c2a33'; x.font = '600 18px IBM Plex Sans, Arial'; x.fillText(unit, lx, ly - 30);
+    for (let i = 10; i >= 0; i--) { const [r, g, b] = palRGB(i / 10); x.fillStyle = `rgb(${r|0},${g|0},${b|0})`; x.fillRect(lx, ly + (10 - i) * sh, 22, sh); x.fillStyle = '#1c2a33'; x.font = '16px IBM Plex Mono'; x.fillText(fmtNum(lo + (hi - lo) * i / 10), lx + 32, ly + (10 - i) * sh + 5); }
+  }
+  // north arrow
+  const ang = parseFloat(($('northRot').getAttribute('transform') || 'rotate(0)').replace(/[^\d.-]/g, '')) || 0;
+  x.save(); x.translate(70, pad + Hd - 70); x.rotate(ang * D2R);
+  x.fillStyle = '#1c2a33'; x.beginPath(); x.moveTo(0, -36); x.lineTo(14, 14); x.lineTo(0, 5); x.lineTo(-14, 14); x.closePath(); x.fill();
+  x.font = '600 20px IBM Plex Mono'; x.textAlign = 'center'; x.fillText('N', 0, -64); x.restore();
+  x.fillStyle = '#5f6e78'; x.font = '16px IBM Plex Mono'; x.textAlign = 'right'; x.fillText('Sun & Wind', Wd - 24, c.height - 30);
+  $('exportImg').src = c.toDataURL('image/png');
+  $('modal').style.display = 'flex';
+}
+
+/* ================= UI wiring ================= */
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 4200); }
+
+function fillSelects() {
+  $('month').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  $('month').value = S.month;
+  $('island').innerHTML = ISLANDS.map(([n], i) => `<option value="${i}">${n}</option>`).join('') + '<option value="custom">Custom / from EPW</option>';
+  $('lat').value = S.lat; $('lon').value = S.lon;
+  updatePeriodLabels();
+}
+function updatePeriodLabels() {
+  document.querySelectorAll('select.period').forEach(sel => {
+    const v = sel.value || 'day';
+    sel.innerHTML = Object.entries(PERIODS).map(([k, p]) => `<option value="${k}">${k === 'day' ? `Selected day (${S.day} ${MONTHS[S.month - 1]})` : p.label}</option>`).join('');
+    sel.value = v;
+  });
+  document.querySelectorAll('#dateChips .chip').forEach(c => c.classList.toggle('on', +c.dataset.m === S.month && +c.dataset.d === S.day));
+}
+function setDate(m, d) {
+  S.month = m; S.day = Math.min(DIM[m - 1], Math.max(1, d));
+  $('month').value = S.month; $('day').value = S.day;
+  updatePeriodLabels(); updateSun();
+}
+function locationChanged() {
+  results = { hours: null, rad: null };
+  buildSunPath(); updateSun(); refreshMode();
+}
+
+$('demo').onclick = () => { rawGeom = demoGeometry(); rawFormat = 'demo'; modelName = 'Demo house'; S.units = 'auto'; $('units').value = 'auto'; setModelFromRaw(); };
+$('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await loadFile(f); toast('Model loaded. Check north and units, then run an analysis.'); } catch (err) { toast(err.message || 'Could not read this file.'); } e.target.value = ''; };
+document.querySelector('label.filebtn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+$('units').onchange = e => { S.units = e.target.value; rawGeom && setModelFromRaw(); };
+$('up').onchange = e => { S.up = e.target.value; rawGeom && setModelFromRaw(); };
+let northT;
+$('north').oninput = e => { S.north = +e.target.value; $('northOut').textContent = S.north + '°'; clearTimeout(northT); northT = setTimeout(() => rawGeom && setModelFromRaw(), 250); };
+$('grid').onchange = e => { S.grid = +e.target.value; if (geom) { buildSamples(); results = { hours: null, rad: null }; clearWind(); refreshMode(); } };
+$('island').onchange = e => {
+  if (e.target.value === 'custom') return;
+  const [n, la, lo] = ISLANDS[+e.target.value];
+  setLocation(la, lo, n, true);
+};
+$('tz').onchange = () => { S.tz = +$('tz').value || 0; locationChanged(); };
+$('lat').onchange = $('lon').onchange = () => setLocation(+$('lat').value, +$('lon').value, 'Custom site', false);
+function setLocation(la, lo, place, fromList) {
+  S.lat = +(+la).toFixed(6); S.lon = +(+lo).toFixed(6); S.place = place;
+  $('lat').value = S.lat; $('lon').value = S.lon;
+  // Maldives presets are UTC+5; elsewhere estimate from longitude (edit the field if your country differs)
+  S.tz = fromList ? 5 : Math.round(S.lon / 15); $('tz').value = S.tz;
+  if (!fromList) $('island').value = 'custom';
+  locationChanged();
+  if (map.on) { updateEnu(); mapFrame('iso'); }
+}
+function parseCoords(t) {
+  t = t.trim();
+  const dms = [...t.matchAll(/(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′]\s*)?(?:(\d+(?:\.\d+)?)\s*["″]\s*)?([NSEW])/gi)];
+  let la, lo;
+  if (dms.length >= 2) {
+    const v = m => (+m[1] + (+m[2] || 0) / 60 + (+m[3] || 0) / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1);
+    for (const m of dms) { if (/[NS]/i.test(m[4])) la = v(m); else lo = v(m); }
+  } else {
+    const n = t.match(/-?\d+(?:\.\d+)?/g);
+    if (n && n.length >= 2) { la = +n[0]; lo = +n[1]; }
+  }
+  if (!(Math.abs(la) <= 90 && Math.abs(lo) <= 180)) return null;
+  return [la, lo];
+}
+$('setCoords').onclick = () => {
+  const c = parseCoords($('coords').value);
+  if (!c) { toast('Could not read those coordinates. Paste them like 4.1755, 73.5093'); return; }
+  setLocation(c[0], c[1], 'Custom site', false);
+  toast(`Site set to ${c[0].toFixed(5)}, ${c[1].toFixed(5)}`);
+};
+$('coords').addEventListener('keydown', e => { if (e.key === 'Enter') $('setCoords').click(); });
+$('climate').onchange = e => { if (e.target.value === 'epw') $('epwFile').click(); else { S.epw = null; $('climateInfo').textContent = 'Clear-sky model (no clouds), so radiation is an upper estimate. Winds are typical monsoon values for the Malé area.'; results = { hours: null, rad: null }; setSeasonDefaults(); refreshMode(); } };
+$('epwFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) { $('climate').value = S.epw ? 'epw' : 'clear'; return; }
+  try {
+    S.epw = parseEPW(await f.text());
+    S.lat = S.epw.lat; S.lon = S.epw.lon; S.tz = S.epw.tz; $('tz').value = S.tz; S.place = S.epw.city.replace(/[_.]/g, ' ').trim();
+    $('lat').value = S.lat; $('lon').value = S.lon; $('island').value = 'custom'; $('climate').value = 'epw';
+    $('climateInfo').textContent = `Using ${f.name}: measured sun and wind, averaged by month and hour.`;
+    setSeasonDefaults(); locationChanged();
+  } catch (err) { toast(err.message); $('climate').value = 'clear'; }
+  e.target.value = '';
+};
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; refreshMode(); });
+$('month').onchange = () => setDate(+$('month').value, S.day);
+$('day').onchange = () => setDate(S.month, +$('day').value);
+document.querySelectorAll('#dateChips .chip').forEach(c => c.onclick = () => setDate(+c.dataset.m, +c.dataset.d));
+$('time').oninput = e => { S.hour = +e.target.value; updateSun(); };
+let playing = false;
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play day'; };
+$('sunpath').onchange = refreshMode;
+$('runH').onclick = () => runSun('hours');
+$('runR').onclick = () => runSun('rad');
+$('season').onchange = setSeasonDefaults;
+$('wdir').onchange = $('wspd').onchange = () => { $('season').value = 'custom'; };
+$('runW').onclick = () => {
+  if (!geom) return;
+  if (W && W.running) { W.running = false; $('runW').textContent = 'Resume'; return; }
+  if (W && !W.running && $('runW').textContent === 'Resume') { W.running = true; $('runW').textContent = 'Pause'; return; }
+  cancelJob(); setupWind(); $('runW').textContent = 'Pause'; refreshMode();
+};
+['wdir', 'wspd', 'wh', 'season'].forEach(id => $(id).addEventListener('change', () => { if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; refreshMode(); } }));
+$('cancel').onclick = cancelJob;
+$('lmin').onchange = $('lmax').onchange = () => { S.legendMin = $('lmin').value === '' ? null : +$('lmin').value; S.legendMax = $('lmax').value === '' ? null : +$('lmax').value; refreshMode(); };
+$('lauto').onclick = () => { S.legendMin = S.legendMax = null; $('lmin').value = $('lmax').value = ''; refreshMode(); };
+document.querySelectorAll('#views button').forEach(b => b.onclick = () => frame(b.dataset.view));
+$('export').onclick = exportImage;
+$('closeModal').onclick = () => $('modal').style.display = 'none';
+$('modal').onclick = e => { if (e.target.id === 'modal') $('modal').style.display = 'none'; };
+
+
+/* ================= satellite map (CesiumJS) ================= */
+const CES = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';
+const map = { on: false, viewer: null, enuInv: null, tileset: null, picking: false, warned: false };
+S.baseH = 0;
+function groundAlpha() { return map.on ? +$('gOpacity').value : 1; }
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('Could not load the map library. Check your internet connection.')); document.head.appendChild(el); });
+}
+async function ensureCesium() {
+  if (window.Cesium) return;
+  window.CESIUM_BASE_URL = CES;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = CES + 'Widgets/widgets.css'; document.head.appendChild(l);
+  await loadScript(CES + 'Cesium.js');
+}
+function imageryFailed() {
+  if (map.warned) return; map.warned = true;
+  toast('Satellite imagery could not load here. Host the tool on its own website to use the map.');
+}
+async function createViewer() {
+  const C = window.Cesium;
+  const v = new C.Viewer($('cesium'), {
+    baseLayer: false, animation: false, timeline: false, baseLayerPicker: false, geocoder: false, homeButton: false,
+    sceneModePicker: false, navigationHelpButton: false, fullscreenButton: false, infoBox: false, selectionIndicator: false,
+    scene3DOnly: true, contextOptions: { webgl: { preserveDrawingBuffer: true } }
+  });
+  v.scene.globe.baseColor = C.Color.fromCssColorString('#9fb4bd');
+  v.scene.globe.enableLighting = false;
+  v.scene.postRender.addEventListener(() => { if (!map.on) return; syncThree(); updateNorth(); renderer.render(scene, camera); });
+  const h = new C.ScreenSpaceEventHandler(v.scene.canvas);
+  h.setInputAction(e => {
+    if (!map.picking) return;
+    let pos = map.tileset && v.scene.pickPositionSupported ? v.scene.pickPosition(e.position) : undefined;
+    if (!pos) pos = v.camera.pickEllipsoid(e.position, v.scene.globe.ellipsoid);
+    if (!pos) return;
+    const c = C.Cartographic.fromCartesian(pos);
+    S.baseH = map.tileset ? +c.height.toFixed(2) : 0; $('baseH').value = S.baseH;
+    setPicking(false);
+    setLocation(c.latitude * R2D, c.longitude * R2D, 'Placed on map', false);
+  }, C.ScreenSpaceEventType.LEFT_CLICK);
+  map.viewer = v;
+}
+async function setBasemap(kind) {
+  const C = window.Cesium, v = map.viewer;
+  v.imageryLayers.removeAll();
+  if (map.tileset) { v.scene.primitives.remove(map.tileset); map.tileset = null; }
+  v.scene.globe.show = true;
+  $('tokenRow').hidden = kind === 'esri';
+  const esri = new C.UrlTemplateImageryProvider({
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    maximumLevel: 19, credit: new C.Credit('Imagery © Esri, Maxar, Earthstar Geographics')
+  });
+  esri.errorEvent.addEventListener(imageryFailed);
+  v.imageryLayers.addImageryProvider(esri);
+  if (kind === 'esri') return;
+  const tok = $('token').value.trim();
+  if (!tok) { toast('Paste your Cesium ion token, then press Use.'); return; }
+  C.Ion.defaultAccessToken = tok;
+  try { localStorage.setItem('sw-ion-token', tok); } catch (e) {}
+  try {
+    if (kind === 'bing') v.imageryLayers.add(C.ImageryLayer.fromProviderAsync(C.IonImageryProvider.fromAssetId(2)));
+    else {
+      map.tileset = await C.createGooglePhotorealistic3DTileset();
+      v.scene.primitives.add(map.tileset);
+      v.scene.globe.show = false;
+      toast('Google 3D loaded. Use "Place model" and click the ground beside your site so the model sits at the right height.');
+    }
+  } catch (err) { toast('The map service refused the token: ' + (err.message || err)); $('basemap').value = 'esri'; setBasemap('esri'); }
+}
+function updateEnu() {
+  const C = window.Cesium; if (!C) return;
+  const o = C.Cartesian3.fromDegrees(S.lon, S.lat, S.baseH || 0);
+  map.enuInv = C.Matrix4.inverse(C.Transforms.eastNorthUpToFixedFrame(o), new C.Matrix4());
+}
+const _p = {}, _d = {}, _u = {};
+function syncThree() {
+  const C = window.Cesium, cam = map.viewer.camera;
+  const p = C.Matrix4.multiplyByPoint(map.enuInv, cam.positionWC, new C.Cartesian3());
+  const d = C.Matrix4.multiplyByPointAsVector(map.enuInv, cam.directionWC, new C.Cartesian3());
+  const u = C.Matrix4.multiplyByPointAsVector(map.enuInv, cam.upWC, new C.Cartesian3());
+  // ENU (east, north, up) -> scene (x = east, y = up, z = south)
+  camera.position.set(p.x, p.z, -p.y);
+  camera.up.set(u.x, u.z, -u.y);
+  camera.lookAt(p.x + d.x, p.z + d.z, -p.y - d.y);
+  const dist = Math.hypot(p.x, p.y, p.z);
+  camera.fov = cam.frustum.fovy * R2D;
+  camera.aspect = cam.frustum.aspectRatio;
+  camera.near = Math.max(0.1, dist * 0.005);
+  camera.far = dist * 20 + groundHalf * 20;
+  camera.updateProjectionMatrix();
+}
+function mapFrame(view) {
+  const C = window.Cesium; if (!C || !map.viewer) return;
+  const sz = new THREE.Vector3(); bounds.getSize(sz);
+  const r = Math.max(20, Math.hypot(sz.x, sz.y, sz.z));
+  const ctr = C.Cartesian3.fromDegrees(S.lon, S.lat, (S.baseH || 0) + sz.y * 0.3);
+  const top = view === 'top';
+  map.viewer.camera.flyToBoundingSphere(new C.BoundingSphere(ctr, r), {
+    offset: new C.HeadingPitchRange(top ? 0 : -40 * D2R, top ? -89.9 * D2R : -32 * D2R, r * (top ? 3 : 2.4)), duration: 1.2
+  });
+}
+function setPicking(on) {
+  map.picking = on;
+  $('pick').classList.toggle('picking', on);
+  $('pick').textContent = on ? 'Click your site on the map… (Esc to cancel)' : 'Place model: click a point on the map';
+}
+async function setMap(on) {
+  if (on) {
+    try { await ensureCesium(); if (!map.viewer) await createViewer(); }
+    catch (err) { toast(err.message); $('mapOn').checked = false; return; }
+    map.on = true;
+    $('cesium').classList.add('on'); $('stage').classList.add('map'); $('mapOpts').classList.add('on');
+    controls.enabled = false;
+    updateEnu();
+    await setBasemap($('basemap').value);
+    mapFrame('iso');
+    setTimeout(() => { if (map.on && !map.tileset && !map.viewer.scene.globe.tilesLoaded) imageryFailed(); }, 10000);
+  } else {
+    map.on = false; setPicking(false);
+    $('cesium').classList.remove('on'); $('stage').classList.remove('map'); $('mapOpts').classList.remove('on');
+    controls.enabled = true;
+    frame('iso');
+  }
+  if (W) clearWind(), $('runW').textContent = 'Run wind simulation';
+  refreshMode();
+}
+$('mapOn').onchange = e => setMap(e.target.checked);
+$('basemap').onchange = e => map.viewer && setBasemap(e.target.value);
+$('useToken').onclick = () => map.viewer && setBasemap($('basemap').value);
+$('pick').onclick = () => setPicking(!map.picking);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && map.picking) setPicking(false); });
+$('baseH').onchange = () => { S.baseH = +$('baseH').value || 0; updateEnu(); };
+$('gOpacity').oninput = () => refreshMode();
+try { const t = localStorage.getItem('sw-ion-token'); if (t) $('token').value = t; } catch (e) {}
+
+/* ================= loop ================= */
+function loop() {
+  requestAnimationFrame(loop);
+  if (!map.on) controls.update();
+  if (playing && S.mode === 'sun') {
+    const st = sunTimes(doyOf(S.month, S.day));
+    S.hour += 0.03; if (S.hour > st.set) S.hour = st.rise;
+    $('time').value = S.hour; updateSun();
+  }
+  if (S.mode === 'wind' && W) windFrame();
+  if (!map.on) { updateNorth(); renderer.render(scene, camera); }
+}
+
+fillSelects();
+$('climateInfo').textContent = 'Clear-sky model (no clouds), so radiation is an upper estimate. Winds are typical monsoon values for the Malé area.';
+setSeasonDefaults();
+resize();
+rawGeom = demoGeometry();
+setModelFromRaw();
+loop();
+window.__app = { S, map, setMap, frame, runSun, get results() { return results; }, get W() { return W; }, setupWind, refreshMode, get samples() { return samples; } };
+</script>
+</body>
+</html>

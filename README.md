@@ -1,1 +1,21 @@
-# sun-wind
+# Sun & Wind
+
+Sun, shadow, solar radiation and wind analysis for building designs, in the browser. No scripting, no Rhino or Grasshopper, no powerful computer needed.
+
+**Live tool:** https://moosamussab.github.io/sun-wind/
+
+## What it does
+- **Load a model:** OBJ, GLB, STL, DAE or 3DS (e.g. ArchiCAD 3D window → Save as OBJ). The file stays on your computer.
+- **Place it:** pick a preset island, paste coordinates from Google Maps, or click a point on the satellite map.
+- **Sun:** live shadows, sun path diagram, equinox and solstice dates.
+- **Sun hours and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.
+- **Wind:** indicative 2D flow at pedestrian height, with Maldives monsoon presets (Iruvai / Hulhangu) or wind from an EPW file.
+- **Export:** titled image with legend and north arrow.
+
+## How it works
+- Sun position: NOAA solar position equations.
+- Sun hours and radiation: BVH-accelerated ray casting (three-mesh-bvh); isotropic sky; clear-sky model or EPW weather data.
+- Wind: 2D lattice Boltzmann (D2Q9) simulation. Indicative only, not a substitute for 3D CFD.
+- Map: CesiumJS with Esri World Imagery; optional Google Photorealistic 3D Tiles with a Cesium ion token.
+
+Built by Mussab Moosa.

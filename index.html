@@ -190,7 +190,10 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="ctxFH">Floor height (m)<input id="ctxFH" type="number" step="0.1" min="2" value="3.2"></label>
           <label for="ctxFl">Floors if unknown<input id="ctxFl" type="number" step="1" min="1" value="3"></label>
         </div>
-        <button type="button" id="ctxLoad" class="ghost">Load from OpenStreetMap</button>
+        <label for="ctxSrc">Source
+          <select id="ctxSrc"><option value="overture">Overture Maps (OpenStreetMap + Google + Microsoft outlines)</option><option value="osm">OpenStreetMap only</option></select>
+        </label>
+        <button type="button" id="ctxLoad" class="ghost">Load surrounding buildings</button>
         <p id="ctxInfo" class="meta"></p>
         <div class="row" id="ctxTools" hidden>
           <label class="inline" for="ctxUse"><input type="checkbox" id="ctxUse" checked> Include in analysis</label>
@@ -204,7 +207,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
             <label>&nbsp;<button type="button" id="ctxDel" class="ghost">Delete</button></label>
           </div>
         </div>
-        <p class="hint">Extruded building outlines around your site, used for shading, radiation and wind. Click Edit heights, then click a building to change or delete it. A building standing where your model sits is left out. Outlines © OpenStreetMap contributors.</p>
+        <p class="hint">Extruded building outlines around your site, used for shading, radiation and wind. Click Edit heights, then click a building to change or delete it. A building standing where your model sits is left out. Outlines © OpenStreetMap contributors, Overture Maps Foundation.</p>
       </div>
       <label for="climate">Climate data
         <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
@@ -1266,7 +1269,7 @@ function updateInfo(sp) {
   if (S.mode === 'sun') line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az`;
   else if (S.mode === 'wind') line2 = W ? `Wind from ${Math.round(W.from)}° at ${W.speed} m/s · plane at ${W.h} m` : 'Wind: press Run';
   else { const r = results[S.mode]; line2 = r ? `${r.title} · ${r.label}` : 'Press Calculate to run'; }
-  $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}` + (ctx.mesh ? '<br><span style="color:var(--muted)">Context © OpenStreetMap contributors</span>' : '');
+  $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}` + (ctx.mesh ? '<br><span style="color:var(--muted)">Context © ' + ctx.credit + '</span>' : '');
 }
 function refreshMode() {
   const m = S.mode;
@@ -1707,7 +1710,7 @@ try { const t = localStorage.getItem('sw-ion-token'); if (t) $('token').value = 
 
 
 /* ================= surrounding buildings (OpenStreetMap) ================= */
-const ctx = { items: [], use: true, edit: false, sel: -1, group: new THREE.Group(), mesh: null, edges: null, owner: null, lat0: 0, lon0: 0 };
+const ctx = { items: [], credit: 'OpenStreetMap contributors', use: true, edit: false, sel: -1, group: new THREE.Group(), mesh: null, edges: null, owner: null, lat0: 0, lon0: 0 };
 scene.add(ctx.group);
 const ctxMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
 const ctxEdgeMat = new THREE.LineBasicMaterial({ color: 0x6d7a83, transparent: true, opacity: 0.6 });
@@ -1746,8 +1749,14 @@ async function overpass(q) {
   throw last || new Error('OpenStreetMap could not be reached.');
 }
 async function loadContext() {
-  const r = +$('ctxR').value, btn = $('ctxLoad');
+  const r = +$('ctxR').value, btn = $('ctxLoad'), src = $('ctxSrc').value;
   btn.disabled = true; btn.textContent = 'Loading buildings…';
+  let items = null;
+  if (src === 'overture') {
+    try { items = await loadOverture(r); ctx.credit = 'OpenStreetMap contributors, Overture Maps Foundation'; }
+    catch (err) { console.warn(err); toast('Overture Maps could not be reached, so OpenStreetMap is used instead.'); }
+  }
+  if (items) { finishContext(items, r); btn.disabled = false; btn.textContent = 'Reload surrounding buildings'; return; }
   try {
     const q = `[out:json][timeout:25];(way["building"](around:${r},${S.lat},${S.lon});relation["building"]["type"="multipolygon"](around:${r},${S.lat},${S.lon}););out geom;`;
     const data = await overpass(q);
@@ -1761,18 +1770,86 @@ async function loadContext() {
         const a = ring[0], b = ring[ring.length - 1];
         if (a[0] === b[0] && a[1] === b[1]) ring.pop();
         if (ring.length < 3) continue;
-        items.push({ id: items.length, ring, tagH: parseHeight(tags.height), tagL: parseFloat(tags['building:levels']) || null, edited: false, deleted: false, excluded: false });
+        items.push({ id: items.length, rings: [ring], tagH: parseHeight(tags.height), tagL: parseFloat(tags['building:levels']) || null, edited: false, deleted: false, excluded: false });
       }
     }
-    ctx.items = items; ctx.sel = -1;
-    applyHeights();
-    buildCtx(); rebuildAnalysisBvh(); refreshMode();
-    $('ctxTools').hidden = false;
-    if (!items.length) toast('No buildings found in OpenStreetMap within ' + r + ' m.');
+    ctx.credit = 'OpenStreetMap contributors';
+    finishContext(items, r);
   } catch (err) {
-    toast('Could not load OpenStreetMap buildings. This needs the hosted site and an internet connection.');
+    toast('Could not load surrounding buildings. This needs the hosted site and an internet connection.');
   }
-  btn.disabled = false; btn.textContent = ctx.items.length ? 'Reload from OpenStreetMap' : 'Load from OpenStreetMap';
+  btn.disabled = false; btn.textContent = ctx.items.length ? 'Reload surrounding buildings' : 'Load surrounding buildings';
+}
+function finishContext(items, r) {
+  ctx.items = items; ctx.sel = -1;
+  applyHeights();
+  buildCtx(); rebuildAnalysisBvh(); refreshMode();
+  $('ctxTools').hidden = false;
+  if (!items.length) toast('No buildings found within ' + r + ' m.');
+}
+// Overture Maps buildings, read as vector tiles straight from Overture's public PMTiles archive
+const OVT_FALLBACK = '2026-11-18.0';
+async function loadOverture(r) {
+  const [{ PMTiles }, { VectorTile }, pbfMod] = await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/pmtiles@3.2.1/+esm'),
+    import('https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm'),
+    import('https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm')
+  ]);
+  const Pbf = pbfMod.default;
+  let rel = OVT_FALLBACK;
+  try { const c = await (await fetch('https://stac.overturemaps.org/catalog.json')).json(); if (c && c.latest) rel = c.latest; } catch (e) {}
+  const pm = new PMTiles(`https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${rel}/buildings.pmtiles`);
+  const hdr = await pm.getHeader();
+  const z = Math.min(hdr.maxZoom, 15), n = 2 ** z;
+  const [mx, my] = mPerDeg(S.lat);
+  const dLat = r / my, dLon = r / mx;
+  const tx = lon => (lon + 180) / 360 * n;
+  const ty = lat => (1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2 * n;
+  const x0 = Math.floor(tx(S.lon - dLon)), x1 = Math.floor(tx(S.lon + dLon));
+  const y0 = Math.floor(ty(S.lat + dLat)), y1 = Math.floor(ty(S.lat - dLat));
+  const byId = new Map(), items = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const res = await pm.getZxy(z, x, y);
+    if (!res || !res.data) continue;
+    const vt = new VectorTile(new Pbf(new Uint8Array(res.data)));
+    const names = Object.keys(vt.layers);
+    const lname = names.find(k => /building/i.test(k) && !/part/i.test(k)) || names[0];
+    const layer = vt.layers[lname];
+    if (!layer) continue;
+    for (let i = 0; i < layer.length; i++) {
+      const f = layer.feature(i);
+      if (f.type !== 3) continue;
+      const P = f.properties || {};
+      const ext = layer.extent;
+      const toLL = p => {
+        const wx = (x + p.x / ext) / n, wy = (y + p.y / ext) / n;
+        return [Math.atan(Math.sinh(Math.PI * (1 - 2 * wy))) * R2D, wx * 360 - 180];
+      };
+      const geo = f.loadGeometry();
+      if (!geo.length) continue;
+      const area = ring => { let a = 0; for (let k = 0, j = ring.length - 1; k < ring.length; j = k++) a += (ring[j].x - ring[k].x) * (ring[j].y + ring[k].y); return a; };
+      const outerSign = Math.sign(area(geo[0]));
+      const rings = [];
+      for (const ring of geo) {
+        if (ring.length < 4 || Math.sign(area(ring)) !== outerSign) continue; // skip holes
+        const ll = ring.map(toLL);
+        const a = ll[0], b = ll[ll.length - 1];
+        if (a[0] === b[0] && a[1] === b[1]) ll.pop();
+        if (ll.length >= 3) rings.push(ll);
+      }
+      if (!rings.length) continue;
+      // keep buildings whose centre is inside the radius
+      let cla = 0, clo = 0, cnt = 0; rings[0].forEach(([la, lo]) => { cla += la; clo += lo; cnt++; });
+      cla /= cnt; clo /= cnt;
+      if (Math.hypot((clo - S.lon) * mx, (cla - S.lat) * my) > r) continue;
+      const key = P.id != null ? String(P.id) : f.id != null ? 'f' + f.id : null;
+      if (key && byId.has(key)) { byId.get(key).rings.push(...rings); continue; }
+      const it = { id: items.length, rings, tagH: parseHeight(P.height), tagL: parseFloat(P.num_floors) || null, edited: false, deleted: false, excluded: false };
+      items.push(it);
+      if (key) byId.set(key, it);
+    }
+  }
+  return items;
 }
 function buildCtx() {
   if (ctx.mesh) { ctx.group.remove(ctx.mesh, ctx.edges); ctx.mesh.geometry.dispose(); ctx.edges.geometry.dispose(); ctx.mesh = ctx.edges = null; }
@@ -1783,18 +1860,20 @@ function buildCtx() {
   const parts = [], owners = [];
   for (const it of ctx.items) {
     if (it.deleted) continue;
-    const pts = it.ring.map(([la, lo]) => new THREE.Vector2((lo - S.lon) * mx, (la - S.lat) * my));
-    let cx = 0, cy = 0; pts.forEach(p => { cx += p.x; cy += p.y; }); cx /= pts.length; cy /= pts.length;
+    const shapes = it.rings.map(ring => ring.map(([la, lo]) => new THREE.Vector2((lo - S.lon) * mx, (la - S.lat) * my)));
+    let cx = 0, cy = 0, cnt = 0; shapes.forEach(pts => pts.forEach(p => { cx += p.x; cy += p.y; cnt++; })); cx /= cnt; cy /= cnt;
     // leave out a building standing where the model sits (scene z = -north)
     it.excluded = cx > bounds.min.x && cx < bounds.max.x && -cy > bounds.min.z && -cy < bounds.max.z;
     if (it.excluded) continue;
-    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: it.h, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2);
-    const ng = g.index ? g.toNonIndexed() : g;
-    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', ng.attributes.position.clone());
-    parts.push(pg);
-    for (let k = 0; k < pg.attributes.position.count / 3; k++) owners.push(it.id);
-    g.dispose();
+    for (const pts of shapes) {
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: it.h, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);
+      const ng = g.index ? g.toNonIndexed() : g;
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', ng.attributes.position.clone());
+      parts.push(pg);
+      for (let k = 0; k < pg.attributes.position.count / 3; k++) owners.push(it.id);
+      g.dispose();
+    }
   }
   if (!parts.length) { ctxInfo(); return; }
   const geo = mergeGeometries(parts, false);
@@ -1864,7 +1943,7 @@ $('ctxEdit').onclick = () => {
   $('ctxEdit').textContent = ctx.edit ? 'Done editing' : 'Edit heights';
   if (!ctx.edit) { ctx.sel = -1; paintCtx(); showCtxSel(); } else toast('Click a surrounding building to change its height or delete it.');
 };
-$('ctxClear').onclick = () => { ctx.items = []; ctx.sel = -1; ctx.edit = false; $('ctxEdit').classList.remove('on'); $('ctxEdit').textContent = 'Edit heights'; $('ctxTools').hidden = true; $('ctxLoad').textContent = 'Load from OpenStreetMap'; ctxChanged(); };
+$('ctxClear').onclick = () => { ctx.items = []; ctx.sel = -1; ctx.edit = false; $('ctxEdit').classList.remove('on'); $('ctxEdit').textContent = 'Edit heights'; $('ctxTools').hidden = true; $('ctxLoad').textContent = 'Load surrounding buildings'; ctxChanged(); };
 $('ctxSelFl').onchange = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.levels = Math.max(1, Math.round(+$('ctxSelFl').value || 1)); it.h = it.levels * ctxDefaults().fh; it.edited = true; ctxChanged(); };
 $('ctxSelH').onchange = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.h = Math.max(1, +$('ctxSelH').value || 3); it.levels = Math.max(1, Math.round(it.h / ctxDefaults().fh)); it.edited = true; ctxChanged(); };
 $('ctxDel').onclick = () => { const it = ctx.items[ctx.sel]; if (!it) return; it.deleted = true; ctx.sel = -1; ctxChanged(); };

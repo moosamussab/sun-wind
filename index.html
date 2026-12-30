@@ -10,16 +10,19 @@
 <style>
 /* Layout: control rail on the left, 3D stage fills the rest; stacks on phones. Single light theme, like a printed analysis sheet. */
 :root{
-  --ink:#1c2a33;
-  --muted:#5f6e78;
-  --paper:#eef1f0;
+  --ink:#1B1931;
+  --muted:#6e6178;
+  --paper:#f6efec;
   --panel:#ffffff;
-  --line:#d6dde0;
-  --accent:#0b7a83;
-  --sun:#e8892b;
+  --line:#e2d4d3;
+  --accent:#A34054;
+  --sun:#ED9E59;
+  --sel:#44174E;
+  --on-sel:#ffffff;
+  --on-accent:#ffffff;
   --field:#ffffff;
   --overlay:rgba(255,255,255,.92);
-  --stage:#f6f7f6;
+  --stage:#f4ece9;
   --on-ink:#ffffff;
   --display:"Archivo", "Helvetica Neue", Arial, sans-serif;
   --body:"IBM Plex Sans", "Segoe UI", Arial, sans-serif;
@@ -27,19 +30,24 @@
   color-scheme: light;
 }
 html.dark{
-  --ink:#e6e6e6;
-  --muted:#9b9b9b;
-  --paper:#161616;
-  --panel:#1f1f1f;
-  --line:#343434;
-  --accent:#2aa9b3;
-  --field:#282828;
-  --overlay:rgba(31,31,31,.92);
-  --stage:#1a1a1a;
-  --on-ink:#161616;
+  --ink:#f4e6e4;
+  --muted:#b9a2b2;
+  --paper:#1B1931;
+  --panel:#211d3b;
+  --line:#3a3157;
+  --accent:#ED9E59;
+  --sun:#ED9E59;
+  --sel:#A34054;
+  --on-sel:#ffffff;
+  --on-accent:#1B1931;
+  --field:#2a2547;
+  --overlay:rgba(27,25,49,.92);
+  --stage:#1B1931;
+  --on-ink:#1B1931;
   color-scheme: dark;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0}
 body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
 #app{display:grid;grid-template-columns:340px 1fr;height:100%}
@@ -49,6 +57,12 @@ body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
 .brand .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #themeBtn{padding:5px 10px;font-size:12px}
 .group{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.sec-toggle{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;font:inherit;color:inherit}
+.sec-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.sec-toggle .chev{margin-left:auto;transition:transform .15s;font-size:14px;color:var(--muted)}
+.group.collapsed .chev{transform:rotate(-90deg)}
+.sec-body{display:flex;flex-direction:column;gap:10px}
+.group.collapsed .sec-body{display:none}
 .group h2{font:600 12px/1 var(--display);text-transform:uppercase;letter-spacing:.08em;margin:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
 .step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--on-ink);font:600 11px var(--mono)}
 label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
@@ -62,7 +76,7 @@ select:focus-visible,input:focus-visible,button:focus-visible,.filebtn:focus-vis
 button,.filebtn{font:600 13px var(--body);border-radius:6px;padding:8px 12px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--on-ink);display:inline-flex;align-items:center;gap:6px}
 button.ghost,.filebtn.ghost{background:var(--field);color:var(--ink);border-color:var(--line)}
 button.ghost:hover{border-color:var(--ink)}
-button.run{background:var(--accent);border-color:var(--accent);width:100%;justify-content:center;padding:10px}
+button.run{background:var(--accent);border-color:var(--accent);color:var(--on-accent);width:100%;justify-content:center;padding:10px}
 button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:500 12px var(--mono);padding:4px 8px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
@@ -70,10 +84,10 @@ button:disabled{opacity:.5;cursor:default}
 .hint{margin:0;color:var(--muted);font-size:12px}
 .meta{margin:0;font:12px var(--mono);color:var(--ink);background:var(--paper);border-radius:6px;padding:6px 8px}
 .meta:empty{display:none}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .tabs button{border:0;border-radius:0;background:var(--field);color:var(--ink);font-weight:500;font-size:12px;padding:9px 4px;justify-content:center;border-right:1px solid var(--line)}
 .tabs button:last-child{border-right:0}
-.tabs button[aria-selected=true]{background:var(--ink);color:var(--on-ink)}
+.tabs button[aria-selected=true]{background:var(--sel);color:var(--on-sel)}
 .pane{display:none;flex-direction:column;gap:10px}
 .pane.on{display:flex}
 .readout{font:12px/1.6 var(--mono);color:var(--ink);display:grid;grid-template-columns:auto 1fr;gap:0 10px}
@@ -147,14 +161,15 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <p>Sun, shadow, radiation and wind analysis for any building, anywhere. Maldives islands and monsoon presets built in. Runs in your browser, with no scripting needed.</p>
     </header>
 
-    <section class="group">
-      <h2><span class="step">1</span>Model</h2>
+    <section class="group" data-sec="1">
+      <h2><button type="button" class="sec-toggle" aria-expanded="true"><span class="step">1</span>Model<span class="chev" aria-hidden="true">▾</span></button></h2>
+      <div class="sec-body">
       <div class="row">
         <label class="filebtn" for="file" tabindex="0">Load model…</label>
         <input type="file" id="file" accept=".obj,.glb,.gltf,.stl,.dae,.3ds" hidden>
         <button id="demo" class="ghost" type="button">Use demo</button>
       </div>
-      <p class="hint">OBJ, GLB, STL, DAE or 3DS. In ArchiCAD, save the 3D window as OBJ or 3DS. Hide furniture and interiors for faster results. The file stays on your computer.</p>
+      <p class="hint">OBJ, GLB, STL, DAE or 3DS. In ArchiCAD, save the 3D window as OBJ or 3DS. Hide furniture for faster results. Glass is detected from material names (glass, glazing) or transparency: it lets sun in but blocks wind, while open openings let both through. The file stays on your computer.</p>
       <div class="grid2">
         <label for="units">Units
           <select id="units"><option value="auto">Auto-detect</option><option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option><option value="ft">Feet</option></select>
@@ -166,14 +181,19 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <label for="north">Rotate model to true north: <output id="northOut">0°</output>
         <input type="range" id="north" min="0" max="359" step="1" value="0">
       </label>
+      <label for="cut">Section cut (see inside): <output id="cutOut">off</output>
+        <input type="range" id="cut" min="0" max="20" step="0.1" value="0">
+      </label>
       <label for="grid">Analysis grid
         <select id="grid"><option value="0.5">0.5 m (detailed, slower)</option><option value="1" selected>1 m</option><option value="2">2 m (fast)</option><option value="4">4 m (masterplans)</option></select>
       </label>
       <p id="modelInfo" class="meta"></p>
+      </div>
     </section>
 
-    <section class="group">
-      <h2><span class="step">2</span>Location &amp; climate</h2>
+    <section class="group" data-sec="2">
+      <h2><button type="button" class="sec-toggle" aria-expanded="true"><span class="step">2</span>Location &amp; climate<span class="chev" aria-hidden="true">▾</span></button></h2>
+      <div class="sec-body">
       <label for="island">Island<select id="island"></select></label>
       <div class="grid3">
         <label for="tz">UTC offset (h)<input id="tz" type="number" step="0.25" min="-12" max="14" value="5"></label>
@@ -216,6 +236,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         <button type="button" id="ctxLoad" class="ghost">Load surrounding buildings</button>
         <p id="ctxInfo" class="meta"></p>
         <div class="row" id="ctxTools" hidden>
+          <label class="inline" for="ctxShow"><input type="checkbox" id="ctxShow" checked> Show</label>
           <label class="inline" for="ctxUse"><input type="checkbox" id="ctxUse" checked> Include in analysis</label>
           <button type="button" id="ctxEdit" class="ghost">Edit heights</button>
           <button type="button" id="ctxClear" class="ghost">Clear</button>
@@ -234,13 +255,14 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       </label>
       <input type="file" id="epwFile" accept=".epw" hidden>
       <p id="climateInfo" class="hint"></p>
+      </div>
     </section>
 
-    <section class="group">
-      <h2><span class="step">3</span>Analysis</h2>
+    <section class="group" data-sec="3">
+      <h2><button type="button" class="sec-toggle" aria-expanded="true"><span class="step">3</span>Analysis<span class="chev" aria-hidden="true">▾</span></button></h2>
+      <div class="sec-body">
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-mode="sun" aria-selected="true">Sun</button>
-        <button type="button" role="tab" data-mode="hours" aria-selected="false">Sun hours</button>
         <button type="button" role="tab" data-mode="rad" aria-selected="false">Radiation</button>
         <button type="button" role="tab" data-mode="wind" aria-selected="false">Wind</button>
       </div>
@@ -267,12 +289,10 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label class="inline" for="sunpath"><input type="checkbox" id="sunpath" checked> Sun path diagram</label>
         </div>
         <dl class="readout" id="sunReadout"></dl>
-      </div>
-
-      <div class="pane" data-pane="hours">
-        <label for="periodH">Period<select id="periodH" class="period"></select></label>
+        <label for="periodH">Sun hours period<select id="periodH" class="period"></select></label>
         <button type="button" class="run" id="runH">Calculate sun hours</button>
-        <p class="hint">Counts the hours each surface gets direct sun, allowing for shading from the building itself and its neighbours.</p>
+        <label class="inline" for="showHours" id="showHoursRow" hidden><input type="checkbox" id="showHours" checked> Show sun-hours colours</label>
+        <p class="hint">Counts the hours each surface gets direct sun, inside and out, allowing for shading from the building itself and its neighbours. Sun through glass counts; the time slider still moves the sun on the diagram.</p>
       </div>
 
       <div class="pane" data-pane="rad">
@@ -304,10 +324,12 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         </div>
         <p class="hint">Indicative 2D flow at the chosen height, for comparing massing and openings early in design. It is not a substitute for full 3D CFD.</p>
       </div>
+      </div>
     </section>
 
-    <section class="group">
-      <h2><span class="step">4</span>Results</h2>
+    <section class="group" data-sec="4">
+      <h2><button type="button" class="sec-toggle" aria-expanded="true"><span class="step">4</span>Results<span class="chev" aria-hidden="true">▾</span></button></h2>
+      <div class="sec-body">
       <div class="grid3">
         <label for="lmin">Legend min<input id="lmin" type="number" step="any" placeholder="auto"></label>
         <label for="lmax">Legend max<input id="lmax" type="number" step="any" placeholder="auto"></label>
@@ -316,6 +338,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <p id="resTitle" class="hint">Run an analysis to see results by façade orientation.</p>
       <table class="stats" id="stats"></table>
       <button type="button" id="export" class="ghost">Export image</button>
+      </div>
     </section>
   </aside>
 
@@ -357,6 +380,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBVH } from 'three-mesh-bvh';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 
 /* ================= constants & data ================= */
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
@@ -401,7 +427,8 @@ const S = {
   grid: 1, north: 0, units: 'auto', up: 'auto',
   epw: null, legendMin: null, legendMax: null
 };
-let rawGeom = null, rawFormat = 'demo', modelName = 'Demo house';
+let rawGeom = null, rawGlass = null, rawFormat = 'demo', modelName = 'Demo house';
+let glassFlags = null, glassMesh = null, bvhGlass = null, bvhWind = null;
 let geom = null, bvh = null, bvhModel = null, bounds = null, groundHalf = 30, eps = 0.02;
 let samples = null;
 let results = { hours: null, rad: null };
@@ -409,8 +436,8 @@ let job = null;
 
 // Your model is warm sand; surrounding buildings are cool grey, so the two read apart in both themes
 const THEME = {
-  light: { bg: 0xf6f7f6, ground: 0xdcd6c6, model: 0xf1d6a8, edge: 0x5a4630, ctx: 0xb7c1c8, ctxOff: 0xdfe4e7, ctxEdge: 0x7d8992, lines: 0x8a959d, ring: 0x1c2a33, label: '#1c2a33', muted: '#5f6e78', hemi: 1.3 },
-  dark:  { bg: 0x1a1a1a, ground: 0x2e2e2e, model: 0xf2d2a0, edge: 0x3a2a18, ctx: 0x5f5f5f, ctxOff: 0x3a3a3a, ctxEdge: 0x2a2a2a, lines: 0x777777, ring: 0xd8d8d8, label: '#e4e4e4', muted: '#9b9b9b', hemi: 1.1 }
+  light: { bg: 0xf4ece9, ground: 0xe4d6d0, model: 0xED9E59, edge: 0x6b3a1a, ctx: 0xcbb7c5, ctxOff: 0xe9dfe4, ctxEdge: 0x8f6f86, lines: 0x662249, ring: 0x44174E, label: '#44174E', muted: '#7d5a72', sun: 0xED9E59, hemi: 1.3 },
+  dark:  { bg: 0x1B1931, ground: 0x2a2547, model: 0xED9E59, edge: 0x5a2e10, ctx: 0x5a2f63, ctxOff: 0x2e2547, ctxEdge: 0x2b1636, lines: 0xE9BCB9, ring: 0xE9BCB9, label: '#E9BCB9', muted: '#cf9fae', sun: 0xED9E59, hemi: 1.15 }
 };
 const isDark = () => document.documentElement.classList.contains('dark');
 const TH = () => THEME[isDark() ? 'dark' : 'light'];
@@ -441,6 +468,10 @@ scene.add(sunLight, sunLight.target);
 const modelMat = new THREE.MeshStandardMaterial({ color: TH().model, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
 const groundMat = new THREE.MeshStandardMaterial({ color: TH().ground, roughness: 1 });
 const edgeMat = new THREE.LineBasicMaterial({ color: TH().edge, transparent: true, opacity: 0.7 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fd6ea, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+// section cut: keeps everything below the cut height
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+renderer.localClippingEnabled = true;
 const anaMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const shadowMat = new THREE.ShadowMaterial({ opacity: 0.4 });
 let windPart = null;
@@ -450,6 +481,7 @@ function resize() {
   const r = $('stage').getBoundingClientRect();
   renderer.setSize(r.width, r.height, false);
   camera.aspect = r.width / Math.max(1, r.height);
+  if (typeof fatMats !== 'undefined') fatMats.forEach(m => m.resolution.set(r.width, r.height));
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe($('stage'));
@@ -536,9 +568,11 @@ function epwWind(months) {
 }
 
 /* ================= model loading ================= */
+const GLASS_RE = /glass|glaz|vitr|pane|fenster|window ?glass/i;
+const isGlassMat = m => !!m && ((m.transparent && m.opacity < 0.95) || (m.transmission || 0) > 0.1 || GLASS_RE.test(m.name || ''));
 function collectGeometry(obj) {
   obj.updateMatrixWorld(true);
-  const parts = [];
+  const parts = [], flags = [];
   obj.traverse(o => {
     if (o.isMesh && o.geometry && o.geometry.attributes.position) {
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
@@ -546,31 +580,73 @@ function collectGeometry(obj) {
       ng.setAttribute('position', g.attributes.position.clone());
       ng.applyMatrix4(o.matrixWorld);
       parts.push(ng);
+      const nt = ng.attributes.position.count / 3, f = new Uint8Array(nt);
+      const meshGlass = GLASS_RE.test(o.name || '');
+      if (Array.isArray(o.material) && g.groups.length) {
+        for (const gr of g.groups) if (meshGlass || isGlassMat(o.material[gr.materialIndex])) f.fill(1, Math.floor(gr.start / 3), Math.floor((gr.start + gr.count) / 3));
+      } else if (meshGlass || isGlassMat(o.material)) f.fill(1);
+      flags.push(f);
     }
   });
   if (!parts.length) throw new Error('No mesh geometry found in this file.');
+  const total = flags.reduce((a, f) => a + f.length, 0);
+  rawGlass = new Uint8Array(total); let k = 0; for (const f of flags) { rawGlass.set(f, k); k += f.length; }
   return parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
 }
 
+// Demo: a two-storey house with thick walls, glazed windows and open openings, plus a few neighbours
 function demoGeometry() {
-  const boxes = [
-    // main house, two storeys, with roof slab overhanging to the west and south
-    [14, 7, 9, 0, 3.5, 0], [17, 0.3, 11.5, -1.2, 7.15, 0.8],
-    // stair / water-tank tower
-    [3, 10.5, 3, 5, 5.25, -3],
-    // west veranda canopy + columns
-    [3.5, 0.25, 7, -8.75, 3.3, 0], [0.3, 3.2, 0.3, -10.3, 1.6, -3.3], [0.3, 3.2, 0.3, -10.3, 1.6, 3.3],
-    // dense Malé-style neighbours
-    [9, 13, 11, -21, 6.5, -4], [13, 10, 8, 3, 5, 17], [8, 16, 9, 18, 8, -9], [10, 7, 7, 0, 3.5, -16]
-  ];
-  const gs = boxes.map(([w, h, d, x, y, z]) => {
-    const b = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', b.attributes.position.clone());
-    g.translate(x, y, z);
-    return g;
-  });
-  return mergeGeometries(gs, false);
+  const solid = [], glass = [];
+  const box = (x0, x1, y0, y1, z0, z1, list = solid) => {
+    const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).toNonIndexed();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', b.attributes.position.clone());
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(g);
+  };
+  const X = 7, Z = 4.5, t = 0.25, FH = 3.3, SL = 0.25;
+  // wall with openings. axis 'x': runs along x at z = c; axis 'z': runs along z at x = c. u along the wall from its start, v up from the wall base
+  const wall = (axis, c, a0, a1, y0, H, ops) => {
+    const seg = (u0, u1, v0, v1, list) => {
+      if (u1 - u0 < 1e-3 || v1 - v0 < 1e-3) return;
+      const th = list === glass ? 0.03 : t;
+      if (axis === 'x') box(a0 + u0, a0 + u1, y0 + v0, y0 + v1, c - th / 2, c + th / 2, list);
+      else box(c - th / 2, c + th / 2, y0 + v0, y0 + v1, a0 + u0, a0 + u1, list);
+    };
+    const L = a1 - a0; let u = 0;
+    for (const o of [...ops].sort((p, q) => p.u0 - q.u0)) {
+      seg(u, o.u0, 0, H, solid);              // pier
+      seg(o.u0, o.u1, 0, o.v0, solid);        // sill
+      seg(o.u0, o.u1, o.v1, H, solid);        // lintel
+      if (o.glass) seg(o.u0, o.u1, o.v0, o.v1, glass);
+      u = o.u1;
+    }
+    seg(u, L, 0, H, solid);
+  };
+  const W = (u0, u1, v0, v1, glass) => ({ u0, u1, v0, v1, glass });
+  // ground slab, first floor slab, roof with overhang
+  box(-X, X, 0, SL, -Z, Z);
+  box(-X, X, FH, FH + SL, -Z, Z);
+  box(-X - 1.2, X + 1.2, 2 * FH, 2 * FH + 0.3, -Z - 1.2, Z + 1.2);
+  for (let s = 0; s < 2; s++) {
+    const y0 = s === 0 ? SL : FH + SL, H = FH - SL;
+    const zS = Z - t / 2, zN = -Z + t / 2, xE = X - t / 2, xW = -X + t / 2;
+    if (s === 0) {
+      wall('x', zS, -X, X, y0, H, [W(2, 3.2, 0, 2.2, false), W(5, 7.5, 0.9, 2.2, true), W(9.5, 12, 0.6, 2.2, false)]);   // south: open door, glazed window, open terrace opening
+      wall('x', zN, -X, X, y0, H, [W(2, 4, 0.9, 2.2, true), W(9, 11, 0.9, 2.2, false)]);                                // north: glazed + open window (cross ventilation)
+      wall('z', xE, -Z + t, Z - t, y0, H, [W(3, 5, 0.9, 2.2, false)]);                                                  // east: open window
+      wall('z', xW, -Z + t, Z - t, y0, H, [W(3, 5.5, 0.9, 2.2, true)]);                                                 // west: glazed
+      wall('z', 1, -Z + t, Z - t, y0, H, [W(3.75, 4.75, 0, 2.1, false)]);                                               // internal wall with a doorway
+    } else {
+      wall('x', zS, -X, X, y0, H, [W(1.5, 4, 0.9, 2.2, true), W(6, 8, 0.9, 2.2, true), W(10, 12.5, 0, 2.2, false)]);
+      wall('x', zN, -X, X, y0, H, [W(2, 4, 0.9, 2.2, true), W(9, 11, 0.9, 2.2, true)]);
+      wall('z', xE, -Z + t, Z - t, y0, H, [W(3, 5, 0.9, 2.2, true)]);
+      wall('z', xW, -Z + t, Z - t, y0, H, [W(3, 5, 0.9, 2.2, false)]);
+    }
+  }
+  const parts = [...solid, ...glass];
+  let nS = 0; solid.forEach(g => nS += g.attributes.position.count / 3);
+  let nG = 0; glass.forEach(g => nG += g.attributes.position.count / 3);
+  rawGlass = new Uint8Array(nS + nG); rawGlass.fill(1, nS);
+  return mergeGeometries(parts, false);
 }
 
 async function loadFile(file) {
@@ -587,7 +663,7 @@ async function loadFile(file) {
     obj = await new Promise((res, rej) => new GLTFLoader().parse(ext === 'glb' ? buf : text(), '', g => res(g.scene), e => rej(new Error('Could not read this glTF. Export it as a single .glb file.'))));
   } else if (ext === 'stl') {
     const { STLLoader } = await import('three/addons/loaders/STLLoader.js');
-    obj = new THREE.Mesh(new STLLoader().parse(buf));
+    obj = new THREE.Mesh(new STLLoader().parse(buf), new THREE.MeshBasicMaterial());
   } else if (ext === 'dae') {
     const { ColladaLoader } = await import('three/addons/loaders/ColladaLoader.js');
     obj = new ColladaLoader().parse(text(), '').scene;
@@ -626,10 +702,12 @@ function setModelFromRaw(keepView) {
   if (S.north) g.rotateY(-S.north * D2R);
   g.computeBoundingBox();
   geom = g;
+  glassFlags = rawGlass && rawGlass.length === g.attributes.position.count / 3 ? rawGlass : new Uint8Array(g.attributes.position.count / 3);
   bounds = g.boundingBox.clone();
   bounds.getSize(sz);
-  const triCount = g.attributes.position.count / 3;
-  $('modelInfo').textContent = `${modelName} · ${triCount.toLocaleString()} triangles · ${sz.x.toFixed(1)} × ${sz.z.toFixed(1)} m plan · ${sz.y.toFixed(1)} m high` + (S.units === 'auto' && rawFormat !== 'demo' ? ` · units read as ${units}` : '');
+  const triCount = g.attributes.position.count / 3, nGlass = glassFlags.reduce((a, b) => a + b, 0);
+  $('cut').max = Math.ceil(sz.y + 1);
+  $('modelInfo').textContent = `${modelName} · ${triCount.toLocaleString()} triangles${nGlass ? ` (${nGlass.toLocaleString()} glass)` : ''} · ${sz.x.toFixed(1)} × ${sz.z.toFixed(1)} m plan · ${sz.y.toFixed(1)} m high` + (S.units === 'auto' && rawFormat !== 'demo' ? ` · units read as ${units}` : '');
   const span = Math.max(sz.x, sz.z);
   groundHalf = span / 2 + Math.max(12, span * 0.6);
   eps = Math.max(0.01, span * 2e-4);
@@ -650,12 +728,25 @@ function setModelFromRaw(keepView) {
 
 /* ================= display objects ================= */
 function disposeObj(o) { if (!o) return; scene.remove(o); o.geometry && o.geometry.dispose(); }
+function splitGlass() {
+  const a = geom.attributes.position.array, n = a.length / 9;
+  let ng = 0; for (let t = 0; t < n; t++) ng += glassFlags[t];
+  const op = new Float32Array((n - ng) * 9), gl = new Float32Array(ng * 9);
+  let io = 0, ig = 0;
+  for (let t = 0; t < n; t++) { const src = a.subarray(t * 9, t * 9 + 9); if (glassFlags[t]) { gl.set(src, ig); ig += 9; } else { op.set(src, io); io += 9; } }
+  return [op, gl];
+}
 function buildDisplay() {
-  [modelMesh, edgeLines, groundMesh].forEach(disposeObj);
-  const dg = geom.clone(); dg.computeVertexNormals();
+  [modelMesh, edgeLines, groundMesh, glassMesh].forEach(disposeObj);
+  const [op, gl] = splitGlass();
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(op, 3)); dg.computeVertexNormals();
   modelMesh = new THREE.Mesh(dg, modelMat);
   modelMesh.castShadow = true; modelMesh.receiveShadow = true;
   scene.add(modelMesh);
+  if (gl.length) {
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gl, 3)); gg.computeVertexNormals();
+    glassMesh = new THREE.Mesh(gg, glassMat); glassMesh.renderOrder = 1; scene.add(glassMesh);
+  } else glassMesh = null;
   if (geom.attributes.position.count / 3 < 250000) {
     edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), edgeMat);
     scene.add(edgeLines);
@@ -729,37 +820,46 @@ function makeLabel(txt, color = TH().label) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
   return s;
 }
+const fatMats = new Set();
+function fatLine(pts, color, width, opacity = 1) {
+  const g = new LineGeometry(); g.setPositions(pts.flatMap(p => [p.x, p.y, p.z]));
+  const m = new LineMaterial({ color, linewidth: width, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+  const r = renderer.getSize(new THREE.Vector2()); m.resolution.set(r.x, r.y);
+  fatMats.add(m);
+  const l = new Line2(g, m); l.computeLineDistances(); return l;
+}
 function buildSunPath() {
-  if (sunPathGroup) { scene.remove(sunPathGroup); sunPathGroup.traverse(o => { o.geometry && o.geometry.dispose(); }); }
-  const R = groundHalf * 0.92, grp = new THREE.Group();
-  const lineMat = new THREE.LineBasicMaterial({ color: TH().lines, transparent: true, opacity: 0.55 });
+  if (sunPathGroup) { scene.remove(sunPathGroup); sunPathGroup.traverse(o => { o.geometry && o.geometry.dispose(); if (o.material && fatMats.has(o.material)) { fatMats.delete(o.material); o.material.dispose(); } }); }
+  const R = groundHalf * 0.92, grp = new THREE.Group(), T = TH();
   const toV = v => new THREE.Vector3(v[0] * R, v[1] * R, v[2] * R);
-  // date arcs (21st of each month)
+  // date arcs (21st of each month); solstices drawn stronger
   for (let m = 1; m <= 12; m++) {
     const pts = [], doy = doyOf(m, 21);
     for (let t = 4; t <= 20; t += 0.1) { const p = sunPos(doy, t); if (p.alt > 0) pts.push(toV(p.v)); }
-    if (pts.length > 1) grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    const key = m === 6 || m === 12;
+    if (pts.length > 1) grp.add(fatLine(pts, T.lines, key ? 2.2 : 1.4, key ? 0.95 : 0.7));
   }
-  // hour analemmas
+  // hour lines (analemmas) with labels
   for (let h = 6; h <= 18; h++) {
     const pts = [];
     for (let d = 1; d <= 366; d += 4) { const p = sunPos(Math.min(d, 365), h); if (p.alt > 0) pts.push(toV(p.v)); }
-    if (pts.length > 1) grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
-    const lp = sunPos(doyOf(3, 21), h); if (lp.alt > 4) { const l = makeLabel(String(h), TH().muted); l.position.copy(toV(lp.v)).multiplyScalar(1.04); l.scale.setScalar(R * 0.06); grp.add(l); }
+    if (pts.length > 1) grp.add(fatLine(pts, T.lines, 1.2, 0.55));
+    const lp = sunPos(doyOf(3, 21), h); if (lp.alt > 4) { const l = makeLabel(String(h), T.label); l.position.copy(toV(lp.v)).multiplyScalar(1.05); l.scale.setScalar(R * 0.07); grp.add(l); }
   }
   // compass ring
   const ring = [];
   for (let a = 0; a <= 360; a += 3) ring.push(new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R));
-  grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: TH().ring })));
+  grp.add(fatLine(ring, T.ring, 2.4, 1));
   const ticks = [];
   for (let a = 0; a < 360; a += 15) { const k = a % 90 === 0 ? 0.92 : 0.96; ticks.push(new THREE.Vector3(Math.sin(a * D2R) * R * k, 0.05, -Math.cos(a * D2R) * R * k), new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R)); }
-  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: TH().ring })));
-  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { const l = makeLabel(t); l.position.set(Math.sin(a * D2R) * R * 1.08, 0.5, -Math.cos(a * D2R) * R * 1.08); l.scale.setScalar(R * 0.09); grp.add(l); });
-  // today's arc
-  const todayMat = new THREE.LineBasicMaterial({ color: 0xe8892b });
-  const today = new THREE.Line(new THREE.BufferGeometry(), todayMat); today.name = 'today'; grp.add(today);
-  sunBall = new THREE.Mesh(new THREE.SphereGeometry(R * 0.025, 20, 12), new THREE.MeshBasicMaterial({ color: 0xe8892b }));
+  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: T.ring })));
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { const l = makeLabel(t, T.label); l.position.set(Math.sin(a * D2R) * R * 1.09, 0.5, -Math.cos(a * D2R) * R * 1.09); l.scale.setScalar(R * 0.1); grp.add(l); });
+  // today's arc and the sun
+  const today = fatLine([new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)], T.sun, 3.5, 1); today.name = 'today'; grp.add(today);
+  sunBall = new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 24, 14), new THREE.MeshBasicMaterial({ color: T.sun }));
   grp.add(sunBall);
+  // ray from the sun to the model
+  const ray = fatLine([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)], T.sun, 1.5, 0.6); ray.name = 'sunray'; grp.add(ray);
   sunPathGroup = grp; scene.add(grp);
 }
 
@@ -843,10 +943,16 @@ const castCb = {
   intersectsBounds: box => _ray.intersectsBox(box),
   intersectsTriangle: tri => _ray.intersectTriangle(tri.a, tri.b, tri.c, false, _hit) !== null
 };
-function occluded(ox, oy, oz, dx, dy, dz) {
+function occluded(ox, oy, oz, dx, dy, dz, b = bvh) {
   _ray.origin.set(ox, oy, oz); _ray.direction.set(dx, dy, dz);
-  return bvh.shapecast(castCb);
+  return b.shapecast(castCb);
 }
+function touching(px, py, pz, nx, ny, nz) {
+  _ray.origin.set(px + nx * eps, py + ny * eps, pz + nz * eps); _ray.direction.set(nx, ny, nz);
+  const h = bvh.raycastFirst(_ray, THREE.DoubleSide);
+  return !!h && h.distance < 0.05;
+}
+const GLASS_T = 0.6; // share of direct sun passing through typical glazing
 // cosine-weighted hemisphere directions (local frame, z = normal)
 const HEMI = (() => {
   const K = 20, out = [], ga = Math.PI * (3 - Math.sqrt(5));
@@ -896,7 +1002,7 @@ async function ensureSvf(me, to) {
     if (i < nb && o1 < 0.3) {
       const [o2, s2] = openFrac(px, py, pz, -nx, -ny, -nz);
       if (o2 > o1 + 0.2) { Nr[i * 3] = -nx; Nr[i * 3 + 1] = -ny; Nr[i * 3 + 2] = -nz; s1 = s2; }
-      else if (o1 < 0.06 && o2 < 0.06) hidden[i] = 1;
+      else if (o1 < 0.06 && o2 < 0.06 && (touching(px, py, pz, nx, ny, nz) || touching(px, py, pz, -nx, -ny, -nz))) hidden[i] = 1; // pressed against another surface, not just indoors
     }
     svf[i] = s1;
   }, me, 0, to);
@@ -952,7 +1058,10 @@ async function runSun(kind) {
     for (const s of lit) {
       const c = nx * s.v[0] + ny * s.v[1] + nz * s.v[2];
       if (c <= 0.0005) continue;
-      if (!occluded(ox, oy, oz, s.v[0], s.v[1], s.v[2])) { h += s.w; e += s.dni * c * s.w; }
+      if (!occluded(ox, oy, oz, s.v[0], s.v[1], s.v[2])) {
+        const tf = bvhGlass && occluded(ox, oy, oz, s.v[0], s.v[1], s.v[2], bvhGlass) ? GLASS_T : 1;
+        h += s.w; e += s.dni * c * s.w * tf;
+      }
     }
     if (kind === 'hours') vals[i] = periodKey === 'day' ? h : h / days;
     else vals[i] = (e + sumD * svf[i] + sumG * albedo * (1 - svf[i])) / 1000;
@@ -967,8 +1076,12 @@ async function runSun(kind) {
     sub: `${label} · ${S.place} · ${src}`
   };
   S.legendMin = S.legendMax = null; $('lmin').value = $('lmax').value = '';
+  if (kind === 'hours') { $('showHoursRow').hidden = false; $('showHours').checked = true; }
   refreshMode();
 }
+// which stored result the current tab shows (the Sun tab shows sun hours)
+const resKey = m => m === 'sun' ? 'hours' : m;
+const showingResult = () => S.mode === 'sun' ? (results.hours && $('showHours').checked ? results.hours : null) : S.mode === 'rad' ? results.rad : null;
 
 /* ================= coloring & legend ================= */
 const _col = new THREE.Color();
@@ -1014,7 +1127,7 @@ function hideLegend() { $('legend').style.display = 'none'; }
 
 function renderStats(res) {
   const { nb, N, Nr, area } = samples;
-  const cats = ['Roofs', 'N walls', 'NE walls', 'E walls', 'SE walls', 'S walls', 'SW walls', 'W walls', 'NW walls', 'Ground'];
+  const cats = ['Roofs', 'N walls', 'NE walls', 'E walls', 'SE walls', 'S walls', 'SW walls', 'W walls', 'NW walls', 'Ground', 'Indoor floors'];
   const sum = new Float64Array(cats.length), aw = new Float64Array(cats.length);
   for (let i = 0; i < N; i++) {
     let c;
@@ -1022,7 +1135,7 @@ function renderStats(res) {
     else if (samples.hidden[i]) continue;
     else {
       const ny = Nr[i * 3 + 1];
-      if (ny > 0.7) c = 0; else if (ny < -0.7) continue;
+      if (ny > 0.7) c = occluded(samples.P[i * 3], samples.P[i * 3 + 1] + eps, samples.P[i * 3 + 2], 0, 1, 0) ? 10 : 0; else if (ny < -0.7) continue;
       else { const az = (Math.atan2(Nr[i * 3], -Nr[i * 3 + 2]) * R2D + 360) % 360; c = 1 + Math.round(az / 45) % 8; }
     }
     sum[c] += res.vals[i] * area[i]; aw[c] += area[i];
@@ -1100,7 +1213,7 @@ function setupWind() {
   for (let j = 0; j < ny; j++) {
     const sx = Ox + px * (j + 0.5) * dx - fx, sz2 = Oz + pz * (j + 0.5) * dx - fz;
     ray.origin.set(sx, h, sz2); ray.direction.set(fx, 0, fz);
-    const hits = bvh.raycast(ray, THREE.DoubleSide).map(o => o.distance - 1).sort((a, b) => a - b);
+    const hits = (bvhWind || bvh).raycast(ray, THREE.DoubleSide).map(o => o.distance - 1).sort((a, b) => a - b);
     for (const d of hits) { const i = Math.floor(d / dx); if (i >= 0 && i < nx) solid[j * nx + i] = 1; }
     for (let k = 0; k + 1 < hits.length; k += 2) {
       const i0 = Math.max(0, Math.floor(hits[k] / dx)), i1 = Math.min(nx - 1, Math.floor(hits[k + 1] / dx));
@@ -1553,7 +1666,10 @@ function updateSun() {
     sunBall.position.set(sp.v[0] * R, sp.v[1] * R, sp.v[2] * R);
     sunBall.visible = up;
     const pts = []; for (let t = 4; t <= 20; t += 0.1) { const p = sunPos(doy, t); if (p.alt > 0) pts.push(new THREE.Vector3(p.v[0] * R, p.v[1] * R, p.v[2] * R)); }
-    const today = sunPathGroup.getObjectByName('today'); today.geometry.dispose(); today.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    const today = sunPathGroup.getObjectByName('today'); today.geometry.dispose();
+    if (pts.length > 1) { const lg = new LineGeometry(); lg.setPositions(pts.flatMap(p => [p.x, p.y, p.z])); today.geometry = lg; today.computeLineDistances(); }
+    const ray = sunPathGroup.getObjectByName('sunray'); ray.visible = up;
+    if (up) { ray.geometry.dispose(); const rg = new LineGeometry(); rg.setPositions([sp.v[0] * R, sp.v[1] * R, sp.v[2] * R, 0, 0, 0]); ray.geometry = rg; ray.computeLineDistances(); }
   }
   const st = sunTimes(doy);
   $('timeOut').textContent = fmtT(S.hour);
@@ -1564,7 +1680,7 @@ function updateInfo(sp) {
   sp = sp || sunPos(doyOf(S.month, S.day), S.hour);
   const ns = S.lat >= 0 ? 'N' : 'S';
   let line2 = '';
-  if (S.mode === 'sun') line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az`;
+  if (S.mode === 'sun') { const r = showingResult(); line2 = `${S.day} ${MONTHS[S.month - 1]} · ${fmtT(S.hour)} · sun ${sp.alt.toFixed(0)}° alt, ${sp.az.toFixed(0)}° az` + (r ? `<br>${r.title} · ${r.label}` : ''); }
   else if (S.mode === 'wind') line2 = W ? `Wind from ${Math.round(W.from)}° at ${W.speed} m/s · plane at ${W.h} m` : 'Wind: press Run';
   else { const r = results[S.mode]; line2 = r ? `${r.title} · ${r.label}` : 'Press Calculate to run'; }
   $('info').innerHTML = `<strong>${S.place}</strong>${Math.abs(S.lat).toFixed(3)}°${ns} ${Math.abs(S.lon).toFixed(3)}°${S.lon >= 0 ? 'E' : 'W'} · UTC${S.tz >= 0 ? '+' : '−'}${Math.abs(S.tz)}<br>${line2}` + (ctx.mesh ? '<br><span style="color:var(--muted)">Context © ' + ctx.credit + '</span>' : '');
@@ -1574,8 +1690,9 @@ function refreshMode() {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.mode === m));
   document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('on', p.dataset.pane === m));
   $('dateBlock').classList.toggle('on', m !== 'wind');
-  const showRes = (m === 'hours' || m === 'rad') && results[m];
+  const showRes = showingResult();
   if (modelMesh) modelMesh.visible = !(showRes || m === 'wind');
+  if (glassMesh) glassMesh.visible = !showRes;
   if (anaMesh) anaMesh.visible = !!(showRes || (m === 'wind' && W));
   if (m === 'wind' && !W && modelMesh) modelMesh.visible = true;
   if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || (m === 'wind' && W)); }
@@ -1585,13 +1702,13 @@ function refreshMode() {
   sunLight.castShadow = m === 'sun';
   if (m !== 'wind') { if (windMesh) windMesh.visible = false; if (windPart) windPart.visible = false; }
   else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; }
-  if (showRes) paintResult(results[m]);
+  if (showRes) paintResult(showRes);
   else if (m === 'wind' && W) {
     paintFacadesWind();
     drawLegend('Wind speed', 'm/s', 0, W.Uh * 1.5, '<div class="key"><i style="background:rgb(205,79,46)"></i>Windward façade<i style="background:rgb(236,232,224)"></i>Side / sheltered<i style="background:rgb(72,116,178)"></i>Leeward (suction)</div>');
   } else {
     hideLegend();
-    clearStats(m === 'sun' ? 'Run Sun hours, Radiation or Wind to see results by façade orientation.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
+    clearStats(m === 'sun' ? 'Calculate sun hours, radiation or wind to see results by surface.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
   }
   if (m === 'sun') updateSun();
   updateInfo();
@@ -1634,7 +1751,8 @@ function exportImage() {
   x.drawImage(src, 0, pad, Wd, Hd);
   let title = 'Sun & shadow', sub = $('info').innerText.split('\n').slice(1).join(' ');
   let leg = null;
-  if ((S.mode === 'hours' || S.mode === 'rad') && results[S.mode]) { const r = results[S.mode]; title = r.title; sub = r.sub; leg = [r.lo, r.hi, r.unit]; }
+  const shown = showingResult();
+  if (shown) { const r = shown; title = r.title; sub = r.sub; leg = [r.lo, r.hi, r.unit]; }
   if (S.mode === 'wind' && W) { title = `Wind speed at ${W.h} m`; sub = `From ${Math.round(W.from)}° at ${W.speed} m/s · ${S.place}`; leg = [0, W.Uh * 1.5, 'm/s']; }
   x.fillStyle = INK; x.font = '700 40px Archivo, Arial'; x.textBaseline = 'top'; x.fillText(title, 36, 26);
   x.font = '22px IBM Plex Mono, monospace'; x.fillStyle = MUTED; x.fillText(`${sub}  ·  ${modelName}`, 36, 74);
@@ -1792,6 +1910,22 @@ let playing = false;
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play day'; };
 $('sunpath').onchange = refreshMode;
 $('runH').onclick = () => runSun('hours');
+$('showHours').onchange = refreshMode;
+function applyCut() {
+  const h = +$('cut').value, on = h > 0.05;
+  $('cutOut').textContent = on ? h.toFixed(1) + ' m' : 'off';
+  cutPlane.constant = on ? h : 1e6;
+  [modelMat, glassMat, edgeMat, anaMat].forEach(m => { m.clippingPlanes = on ? [cutPlane] : null; m.needsUpdate = true; });
+}
+$('cut').oninput = applyCut;
+document.querySelectorAll('.sec-toggle').forEach(b => {
+  const sec = b.closest('.group'), key = 'sw-sec-' + sec.dataset.sec;
+  try { if (localStorage.getItem(key) === '0') { sec.classList.add('collapsed'); b.setAttribute('aria-expanded', 'false'); } } catch (e) {}
+  b.onclick = () => {
+    const c = sec.classList.toggle('collapsed'); b.setAttribute('aria-expanded', String(!c));
+    try { localStorage.setItem(key, c ? '0' : '1'); } catch (e) {}
+  };
+});
 $('runR').onclick = () => runSun('rad');
 $('season').onchange = setSeasonDefaults;
 $('wdir').onchange = $('wspd').onchange = () => { $('season').value = 'custom'; };
@@ -1878,7 +2012,7 @@ async function createViewer() {
       const deg = ((Math.round(-raw * R2D) + 540) % 360) - 180;
       if (deg !== d.deg) {
         d.deg = deg;
-        [modelMesh, edgeLines, anaMesh, windMesh, gum.spin].forEach(o => o && (o.rotation.y = -deg * D2R));
+        [modelMesh, glassMesh, edgeLines, anaMesh, windMesh, windPart, gum.spin].forEach(o => o && (o.rotation.y = -deg * D2R));
         drawGumLabel(deg);
       }
       v.canvas.style.cursor = 'grabbing';
@@ -1895,7 +2029,7 @@ async function createViewer() {
     map.drag = null;
     v.scene.screenSpaceCameraController.enableInputs = true;
     if (d.rotate) {
-      [modelMesh, edgeLines, anaMesh, windMesh].forEach(o => o && (o.rotation.y = 0));
+      [modelMesh, glassMesh, edgeLines, anaMesh, windMesh, windPart].forEach(o => o && (o.rotation.y = 0));
       if (d.deg) rotateModel(d.deg); else drawGumLabel(0);
       v.canvas.style.cursor = '';
     } else {
@@ -1948,7 +2082,7 @@ function setLocked(locked) {
   $('lock').setAttribute('aria-pressed', String(!locked));
   $('lock').classList.toggle('picking', !locked);
   $('rotL').disabled = $('rotR').disabled = locked;
-  edgeMat.color.set(locked ? TH().edge : 0xe8892b); edgeMat.opacity = locked ? 0.7 : 0.95;
+  edgeMat.color.set(locked ? TH().edge : 0xffffff); edgeMat.opacity = locked ? 0.7 : 0.95;
   showGumball();
   if (map.viewer) map.viewer.canvas.style.cursor = '';
   if (!locked) toast('Drag the model to move it. Drag the orange ring to rotate it in 1° steps.');
@@ -2252,14 +2386,21 @@ function ctxOffset() {
   const [mx, my] = mPerDeg(S.lat);
   ctx.group.position.set((ctx.lon0 - S.lon) * mx, 0, -(ctx.lat0 - S.lat) * my);
 }
+function bvhFrom(arrays) {
+  const len = arrays.reduce((n, a) => n + (a ? a.length : 0), 0);
+  if (!len) return null;
+  const arr = new Float32Array(len); let k = 0;
+  for (const a of arrays) if (a) { arr.set(a, k); k += a.length; }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  return new MeshBVH(bg, { maxLeafTris: 8 });
+}
 function rebuildAnalysisBvh() {
   if (!geom) return;
-  const a = geom.attributes.position.array;
+  const [op, gl] = splitGlass();
   const b = ctx.use && ctx.mesh ? ctx.mesh.geometry.attributes.position.array : null;
-  const arr = new Float32Array(a.length + (b ? b.length : 0));
-  arr.set(a, 0); if (b) arr.set(b, a.length);
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-  bvh = new MeshBVH(bg, { maxLeafTris: 8 });
+  bvh = bvhFrom([op, b]) || bvhFrom([geom.attributes.position.array]);
+  bvhGlass = gl.length ? bvhFrom([gl]) : null;
+  bvhWind = bvhFrom([op, gl, b]);
   if (samples) samples.svf = null;
   results = { hours: null, rad: null };
   if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; }
@@ -2279,6 +2420,7 @@ function showCtxSel() {
 }
 function ctxChanged() { buildCtx(); rebuildAnalysisBvh(); refreshMode(); showCtxSel(); }
 $('ctxLoad').onclick = loadContext;
+$('ctxShow').onchange = e => { ctx.group.visible = e.target.checked; };
 $('ctxUse').onchange = e => { ctx.use = e.target.checked; paintCtx(); rebuildAnalysisBvh(); refreshMode(); };
 $('ctxEdit').onclick = () => {
   ctx.edit = !ctx.edit; $('ctxEdit').classList.toggle('on', ctx.edit);

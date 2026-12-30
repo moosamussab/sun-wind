@@ -10,8 +10,9 @@ Sun, shadow, solar radiation and wind analysis for building designs, in the brow
 - **Navigate like CAD:** left-drag to orbit, right-drag to pan, scroll to zoom.
 - **Dark mode** by default, with a light mode switch.
 - **Context:** load surrounding buildings from Overture Maps (OpenStreetMap + Google + Microsoft outlines) or OpenStreetMap only (outlines extruded to their recorded height or a default number of floors); edit heights or delete buildings. They count for shading, radiation and wind.
+- **Glass vs openings:** glass (detected from material names or transparency) lets sun in but blocks wind; open openings let both through, so sun and wind are analysed inside the building too. A section cut shows the interior.
 - **Sun:** live shadows, sun path diagram, equinox and solstice dates.
-- **Sun hours and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.
+- **Sun hours** (in the Sun tab, with the sun path) **and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.
 - **Wind:** 2D flow at pedestrian height, simulated on the graphics card over the whole neighbourhood (up to ~1 million cells), with Maldives monsoon presets (Iruvai / Hulhangu) or wind from an EPW file.
 - **Export:** titled image with legend and north arrow.
 

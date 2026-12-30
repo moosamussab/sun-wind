@@ -31,19 +31,19 @@
 }
 html.dark{
   --ink:#f4e6e4;
-  --muted:#b9a2b2;
-  --paper:#1B1931;
-  --panel:#211d3b;
-  --line:#3a3157;
+  --muted:#a9a3a8;
+  --paper:#18181a;
+  --panel:#1f1f22;
+  --line:#34343a;
   --accent:#ED9E59;
   --sun:#ED9E59;
   --sel:#A34054;
   --on-sel:#ffffff;
-  --on-accent:#1B1931;
-  --field:#2a2547;
-  --overlay:rgba(27,25,49,.92);
-  --stage:#1B1931;
-  --on-ink:#1B1931;
+  --on-accent:#18181a;
+  --field:#29292d;
+  --overlay:rgba(31,31,34,.92);
+  --stage:#1c1c1f;
+  --on-ink:#18181a;
   color-scheme: dark;
 }
 *{box-sizing:border-box}
@@ -221,7 +221,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="baseH">Ground level (m)<input id="baseH" type="number" step="0.1" value="0"></label>
           <label for="gOpacity">Ground results<input type="range" id="gOpacity" min="0.15" max="1" step="0.05" value="0.7"></label>
         </div>
-        <p class="hint">Left-drag to orbit, right-drag to pan, scroll to zoom. Unlocked: drag the model to move it, drag the orange ring to rotate (1° steps). The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
+        <p class="hint">Left-drag (one finger) to orbit, right-drag (two fingers) to pan, scroll or pinch to zoom. Unlocked: drag the model to move it, drag the orange ring to rotate (1° steps). The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
       </div>
       <div class="ctxbox">
         <strong style="font-size:13px">Surrounding buildings</strong>
@@ -437,7 +437,7 @@ let job = null;
 // Your model is warm sand; surrounding buildings are cool grey, so the two read apart in both themes
 const THEME = {
   light: { bg: 0xf4ece9, ground: 0xe4d6d0, model: 0xED9E59, edge: 0x6b3a1a, ctx: 0xcbb7c5, ctxOff: 0xe9dfe4, ctxEdge: 0x8f6f86, lines: 0x662249, ring: 0x44174E, label: '#44174E', muted: '#7d5a72', sun: 0xED9E59, hemi: 1.3 },
-  dark:  { bg: 0x1B1931, ground: 0x2a2547, model: 0xED9E59, edge: 0x5a2e10, ctx: 0x5a2f63, ctxOff: 0x2e2547, ctxEdge: 0x2b1636, lines: 0xE9BCB9, ring: 0xE9BCB9, label: '#E9BCB9', muted: '#cf9fae', sun: 0xED9E59, hemi: 1.15 }
+  dark:  { bg: 0x1c1c1f, ground: 0x2c2c30, model: 0xED9E59, edge: 0x5a2e10, ctx: 0x5a2f63, ctxOff: 0x333338, ctxEdge: 0x2b1636, lines: 0xE9BCB9, ring: 0xE9BCB9, label: '#E9BCB9', muted: '#cf9fae', sun: 0xED9E59, hemi: 1.15 }
 };
 const isDark = () => document.documentElement.classList.contains('dark');
 const TH = () => THEME[isDark() ? 'dark' : 'light'];
@@ -455,6 +455,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0xcfc8b8, 1.3);
 scene.add(hemi);
@@ -1975,10 +1976,24 @@ async function createViewer() {
   // CAD-style navigation: left-drag orbits, right- or middle-drag pans, scroll zooms
   const ssc = v.scene.screenSpaceCameraController, ET = C.CameraEventType, KM = C.KeyboardEventModifier;
   ssc.rotateEventTypes = [ET.RIGHT_DRAG, ET.MIDDLE_DRAG];
-  ssc.tiltEventTypes = [ET.LEFT_DRAG, ET.PINCH, { eventType: ET.LEFT_DRAG, modifier: KM.CTRL }];
+  ssc.tiltEventTypes = [ET.LEFT_DRAG, { eventType: ET.LEFT_DRAG, modifier: KM.CTRL }];
   ssc.zoomEventTypes = [ET.WHEEL, ET.PINCH];
   ssc.lookEventTypes = [];
   v.scene.postRender.addEventListener(() => { if (!map.on) return; syncThree(); updateNorth(); renderer.render(scene, camera); });
+  // two-finger pan: move the camera so the ground under the fingers follows them
+  let tPrev = null;
+  const mid = e => { const r = v.canvas.getBoundingClientRect(), a = e.touches[0], b = e.touches[1]; return new C.Cartesian2((a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top); };
+  v.canvas.addEventListener('touchstart', e => { tPrev = e.touches.length === 2 ? mid(e) : null; }, { passive: true });
+  v.canvas.addEventListener('touchend', e => { tPrev = e.touches.length === 2 ? mid(e) : null; }, { passive: true });
+  v.canvas.addEventListener('touchmove', e => {
+    if (e.touches.length !== 2 || !tPrev || !map.enu || map.drag) return;
+    const cur = mid(e), a = dragPoint(tPrev, map.enu, map.enuInv), b = dragPoint(cur, map.enu, map.enuInv);
+    tPrev = cur;
+    if (!a || !b) return;
+    const d = C.Matrix4.multiplyByPointAsVector(map.enu, new C.Cartesian3(a[0] - b[0], a[1] - b[1], 0), new C.Cartesian3());
+    const len = C.Cartesian3.magnitude(d);
+    if (len > 0 && len < 5000) v.camera.move(C.Cartesian3.normalize(d, d), len);
+  }, { passive: true });
   const h = new C.ScreenSpaceEventHandler(v.scene.canvas);
   h.setInputAction(e => {
     if (ctx.edit && !map.picking) { ctxPick(e.position, v.canvas); return; }
@@ -2162,7 +2177,6 @@ async function setMap(on) {
     updateEnu();
     await setBasemap($('basemap').value);
     mapFrame('iso');
-    setTimeout(() => { if (map.on && !map.tileset && !map.viewer.scene.globe.tilesLoaded) imageryFailed(); }, 10000);
   } else {
     map.on = false; setPicking(false); setLocked(true);
     $('cesium').classList.remove('on'); $('stage').classList.remove('map'); $('mapOpts').classList.remove('on');

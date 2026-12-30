@@ -18,6 +18,8 @@ Sun, shadow, solar radiation and wind analysis for building designs, in the brow
 - **Export:** titled image with legend and north arrow.
 
 ## How it works
+Full details of data sources, calculations and limits: [METHODS.md](METHODS.md). The same information is in the tool under section 5.
+
 - Climate: real hourly weather for the site, fetched automatically from Open-Meteo (ERA5 reanalysis, last 5 full years, averaged by month and hour); or an EPW file; or a built-in clear-sky model. Weather data by Open-Meteo.com (CC BY 4.0), Copernicus ERA5.
 - Sun position: NOAA solar position equations.
 - Sun hours and radiation: BVH-accelerated ray casting (three-mesh-bvh); isotropic sky; clear-sky model or EPW weather data.

@@ -138,6 +138,11 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
 #progress .fill{height:100%;width:0;background:var(--accent)}
 #progress .row{justify-content:space-between;margin-top:8px;font:12px var(--mono);color:var(--muted)}
 #progress button{padding:4px 10px;font-size:12px}
+#clock{left:50%;bottom:14px;transform:translateX(-50%);background:var(--overlay);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 12px 8px;min-width:170px;text-align:center}
+#clock .t{font:600 22px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+#clock .bar{height:4px;border-radius:2px;background:var(--line);margin:5px 0 4px;overflow:hidden}
+#clock .bar i{display:block;height:100%;width:0;background:var(--sun)}
+#clock .s{font:11px var(--mono);color:var(--muted)}
 #toast{left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);border-radius:8px;padding:8px 14px;font-size:13px;display:none;max-width:80%}
 #modal{position:fixed;inset:0;background:rgba(20,28,34,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
 #modal .box{background:var(--panel);border-radius:10px;padding:14px;max-width:min(1100px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
@@ -301,7 +306,13 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         <dl class="readout" id="sunReadout"></dl>
         <label for="periodH">Sun hours period<select id="periodH" class="period"></select></label>
         <button type="button" class="run" id="runH">Calculate sun hours</button>
-        <label class="inline" for="showHours" id="showHoursRow" hidden><input type="checkbox" id="showHours" checked> Show sun-hours colours</label>
+        <div id="showHoursRow" hidden>
+          <label class="inline" for="showHours"><input type="checkbox" id="showHours" checked> Show sun-hours colours</label>
+          <label for="hoursView" style="margin-top:8px">Sun hours view
+            <select id="hoursView"><option value="total">Full-day total per surface</option><option value="live">Build up with the time (press Play day)</option></select>
+          </label>
+          <p class="hint" id="hoursViewHint" hidden>The live build-up works for a single day: set the period to "Selected day" and calculate again.</p>
+        </div>
         <p class="hint">Counts the hours each surface gets direct sun, inside and out, allowing for shading from the building itself and its neighbours. Sun through glass counts; the time slider still moves the sun on the diagram.</p>
       </div>
 
@@ -416,6 +427,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <div class="row"><span id="progP">0%</span><button type="button" id="cancel" class="ghost">Cancel</button></div>
     </div>
     <div id="toast" class="overlay"></div>
+    <div id="clock" class="overlay" hidden><div class="t" id="clockT">09:00</div><div class="bar"><i id="clockBar"></i></div><div class="s" id="clockS"></div></div>
   </main>
 </div>
 
@@ -1089,10 +1101,25 @@ async function runSun(kind) {
   const { N, P, Nr, svf } = samples;
   const vals = new Float32Array(N);
   const albedo = 0.25;
+  // for a single day, remember how many quarter-hours of sun each point has had up to each time step
+  const live = kind === 'hours' && periodKey === 'day', nS = steps.length;
+  const cum = live ? new Uint8Array(N * (nS + 1)) : null;
   const ok = await forChunks(N, i => {
     const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = Nr[i * 3], ny = Nr[i * 3 + 1], nz = Nr[i * 3 + 2];
     const ox = px + nx * eps, oy = py + ny * eps, oz = pz + nz * eps;
     let h = 0, e = 0;
+    if (live) {
+      let cnt = 0; const base = i * (nS + 1);
+      for (let k = 0; k < nS; k++) {
+        const s = steps[k];
+        if (s.v) {
+          const c = nx * s.v[0] + ny * s.v[1] + nz * s.v[2];
+          if (c > 0.0005 && !occluded(ox, oy, oz, s.v[0], s.v[1], s.v[2])) { cnt++; h += s.w; }
+        }
+        cum[base + k + 1] = cnt;
+      }
+      vals[i] = h; return;
+    }
     for (const s of lit) {
       const c = nx * s.v[0] + ny * s.v[1] + nz * s.v[2];
       if (c <= 0.0005) continue;
@@ -1108,7 +1135,7 @@ async function runSun(kind) {
   job = null; showProgress(false);
   const src = S.epw ? (S.epw.label || `EPW: ${S.epw.city}`) : 'clear sky';
   results[kind] = {
-    vals, periodKey, label,
+    vals, periodKey, label, cum, nS, dt: 0.25,
     title: kind === 'hours' ? (periodKey === 'day' ? 'Direct sun hours' : 'Direct sun hours (avg per day)') : 'Incident solar radiation',
     unit: kind === 'hours' ? 'h' : (periodKey === 'day' ? 'kWh/m² per day' : 'kWh/m²'),
     sub: `${label} · ${S.place} · ${src}`
@@ -1132,6 +1159,29 @@ function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Ma
 function autoRange(vals) {
   const s = Array.from(vals).sort((a, b) => a - b);
   return [0, niceMax(s[Math.floor(s.length * 0.995)] || s[s.length - 1])];
+}
+function liveHours(res) {
+  // sun hours each point has had from midnight up to the time on the slider
+  const { N } = samples, nS = res.nS, v = res.liveVals || (res.liveVals = new Float32Array(N));
+  const kf = Math.max(0, Math.min(nS, S.hour / res.dt)), k0 = Math.min(nS - 1, Math.floor(kf)), fr = kf - k0;
+  for (let i = 0; i < N; i++) { const b = i * (nS + 1); v[i] = (res.cum[b + k0] + fr * (res.cum[b + k0 + 1] - res.cum[b + k0])) * res.dt; }
+  return v;
+}
+const liveActive = () => S.mode === 'sun' && results.hours && results.hours.cum && $('showHours').checked && $('hoursView').value === 'live';
+function paintLive() {
+  const res = results.hours;
+  if (res.lo == null) { const [lo, hi] = autoRange(res.vals); res.lo = S.legendMin != null ? S.legendMin : lo; res.hi = S.legendMax != null ? S.legendMax : hi; }
+  paintColors(liveHours(res), res.lo, res.hi);
+  drawLegend('Direct sun hours so far today', 'h', res.lo, res.hi);
+}
+function paintColors(vals, lo, hi) {
+  const { nb, N } = samples, arr = anaMesh.geometry.attributes.color.array;
+  for (let i = 0; i < N; i++) {
+    const [r, g, b] = palRGB((vals[i] - lo) / ((hi - lo) || 1));
+    if (i < nb) { if (samples.hidden[i]) setTriColor(arr, i, 205, 205, 200); else setTriColor(arr, i, r, g, b); }
+    else { const t = nb + (i - nb) * 2, ga = groundAlpha(); setTriColor(arr, t, r, g, b, ga); setTriColor(arr, t + 1, r, g, b, ga); }
+  }
+  anaMesh.geometry.attributes.color.needsUpdate = true;
 }
 function paintResult(res) {
   const { nb, N } = samples;
@@ -2046,6 +2096,11 @@ function updateSun() {
   }
   const st = sunTimes(doy);
   $('timeOut').textContent = fmtT(S.hour);
+  $('clock').hidden = S.mode !== 'sun';
+  $('clockT').textContent = fmtT(S.hour);
+  $('clockBar').style.width = (Math.max(0, Math.min(1, (S.hour - st.rise) / ((st.set - st.rise) || 1))) * 100).toFixed(1) + '%';
+  $('clockS').textContent = liveActive() ? `sun hours so far · ${S.day} ${MONTHS[S.month - 1]}` : `sunrise ${fmtT(st.rise)} · sunset ${fmtT(st.set)}`;
+  if (liveActive() && anaMesh && anaMesh.visible) paintLive();
   $('sunReadout').innerHTML = `<dt>Altitude</dt><dd>${sp.alt.toFixed(1)}°${up ? '' : ' (below horizon)'}</dd><dt>Azimuth</dt><dd>${sp.az.toFixed(1)}° from north</dd><dt>Sunrise</dt><dd>${fmtT(st.rise)}</dd><dt>Solar noon</dt><dd>${fmtT(st.noon)} · ${st.maxAlt.toFixed(1)}° high, sun to the ${sunPos(doy, st.noon).az > 90 && sunPos(doy, st.noon).az < 270 ? 'south' : 'north'}</dd><dt>Sunset</dt><dd>${fmtT(st.set)}</dd>`;
   updateInfo(sp);
 }
@@ -2075,7 +2130,7 @@ function refreshMode() {
   sunLight.castShadow = m === 'sun';
   if (m !== 'wind') { if (windMesh) windMesh.visible = false; if (windPart) windPart.visible = false; }
   else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; apply3DView(); }
-  if (showRes) paintResult(showRes);
+  if (showRes) { paintResult(showRes); if (liveActive()) paintLive(); }
   else if (m === 'wind' && W) {
     paintFacadesWind();
     drawLegend('Wind speed', 'm/s', 0, W.Uh * 1.5, '<div class="key"><i style="background:rgb(205,79,46)"></i>Windward façade<i style="background:rgb(236,232,224)"></i>Side / sheltered<i style="background:rgb(72,116,178)"></i>Leeward (suction)</div>');
@@ -2083,6 +2138,7 @@ function refreshMode() {
     hideLegend();
     clearStats(m === 'sun' ? 'Calculate sun hours, radiation or wind to see results by surface.' : m === 'wind' ? 'Press Run to start the wind simulation.' : 'Press Calculate to run this analysis.');
   }
+  $('clock').hidden = m !== 'sun';
   if (m === 'sun') updateSun();
   updateInfo();
 }
@@ -2284,6 +2340,12 @@ $('play').onclick = () => { playing = !playing; $('play').textContent = playing 
 $('sunpath').onchange = refreshMode;
 $('runH').onclick = () => runSun('hours');
 $('showHours').onchange = refreshMode;
+$('hoursView').onchange = () => {
+  const ok = results.hours && results.hours.cum;
+  $('hoursViewHint').hidden = ok || $('hoursView').value !== 'live';
+  if ($('hoursView').value === 'live' && ok && !playing) { S.hour = sunTimes(doyOf(S.month, S.day)).rise; $('time').value = S.hour; }
+  refreshMode();
+};
 function applyCut() {
   const h = +$('cut').value, on = h > 0.05;
   $('cutOut').textContent = on ? h.toFixed(1) + ' m' : 'off';

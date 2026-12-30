@@ -349,11 +349,11 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         <label for="wres">Detail
           <select id="wres"><option value="fast">Fast (coarser cells, quicker to settle)</option><option value="detail">Detailed (finer cells, slower)</option></select>
         </label>
+        <label class="inline" for="wcut"><input type="checkbox" id="wcut" checked> Cut the model at the wind height (see inside)</label>
         <div id="w3dCtl" class="pane">
           <label for="wslice">Slice height: <output id="wsliceOut">1.5 m</output>
             <input type="range" id="wslice" min="0.5" max="60" step="0.5" value="1.5">
           </label>
-          <label class="inline" for="wcut"><input type="checkbox" id="wcut" checked> Cut the model at the slice (see inside)</label>
           <label for="wview">Show
             <select id="wview"><option value="both">Horizontal slice + vertical section</option><option value="h">Horizontal slice only</option><option value="v">Vertical section only</option></select>
           </label>
@@ -689,10 +689,13 @@ function demoGeometry() {
   for (const x of [-10.07, -3.37, 3.33, 10.03]) for (const z of [-HZ - 0.2, HZ]) box(x - 0.1, x + 0.1, 0, R1, z, z + 0.2);   // 8 columns outside the slab edge
   // glass enclosure, set just inside the slab edge
   const gt = 0.03, e = 0.05;
-  box(PORCH, HX - e, F1, R0, HZ - e - gt, HZ - e, glass);          // south
-  box(PORCH, HX - e, F1, R0, -HZ + e, -HZ + e + gt, glass);        // north
-  box(HX - e - gt, HX - e, F1, R0, -HZ + e + gt, HZ - e - gt, glass);   // east
-  box(PORCH, PORCH + gt, F1, R0, -HZ + e + gt, HZ - e - gt, glass);     // west (to the porch)
+  // glass walls with open sliding doors (full height), placed opposite each other for cross ventilation
+  const along = (a0, a1, gaps, mk) => { let a = a0; for (const [g0, g1] of gaps) { if (g0 > a) mk(a, g0); a = g1; } if (a < a1) mk(a, a1); };
+  const doorsNS = [[-2.6, 0.4], [8.2, 11.0]];
+  along(PORCH, HX - e, doorsNS, (a, b) => box(a, b, F1, R0, HZ - e - gt, HZ - e, glass));      // south
+  along(PORCH, HX - e, doorsNS, (a, b) => box(a, b, F1, R0, -HZ + e, -HZ + e + gt, glass));    // north
+  along(-HZ + e + gt, HZ - e - gt, [[-2.0, 2.0]], (a, b) => box(HX - e - gt, HX - e, F1, R0, a, b, glass));   // east
+  along(-HZ + e + gt, HZ - e - gt, [[-1.6, 1.6]], (a, b) => box(PORCH, PORCH + gt, F1, R0, a, b, glass));     // west door to the porch
   box(1.0, 8.0, F1, R0 - 0.3, -1.4, 1.4);    // service core (stops short of the ceiling)
   // terrace: 55 ft x 22 ft at mid-height, south-west of the house, on short piers
   const TX0 = -15.6, TX1 = 1.2, TZ0 = 4.8, TZ1 = 11.5, T0 = 0.55, T1 = 0.9;
@@ -1917,10 +1920,10 @@ function windGeom3D(wp) {
   const hasCtx = !!(ctx.use && ctx.mesh);
   let L, Wd, shift;
   if (hasCtx) { const span = Math.max(D * 2.5, 2 * (ctx.radius || 120) + 40); L = span * 1.2; Wd = span; shift = 0.05; }
-  else { L = D * 5; Wd = D * 3; shift = 0.15; }
+  else { L = D * 4; Wd = D * 2.5; shift = 0.15; }
   let top = sz.y;
   if (hasCtx) { ctx.mesh.geometry.computeBoundingBox(); top = Math.max(top, ctx.mesh.geometry.boundingBox.max.y); }
-  const Hd = Math.min(160, Math.max(30, top * 3));
+  const Hd = Math.min(160, Math.max(hasCtx ? 30 : 22, top * 3.5));
   const budget = $('wres').value === 'detail' ? 1.6e6 : 6.5e5;
   let dx = Math.max(0.5, Math.cbrt(L * Wd * Hd / budget));
   const maxTex = Math.min(8192, renderer.capabilities.maxTextureSize || 4096);
@@ -1943,19 +1946,33 @@ function voxelize3D(g) {
   const { nx, ny, nz, dx, TX, fx, fz, px, pz, Ox, Oz } = g;
   const W2 = nx * TX, H2 = ny * g.TY, data = new Uint8Array(W2 * H2 * 4);
   const ray = new THREE.Ray(), B = bvhWind || bvh;
-  for (let k = 0; k < nz; k++) {
-    const y = (k + 0.5) * dx, ox = (k % TX) * nx, oy = Math.floor(k / TX) * ny;
-    for (let j = 0; j < ny; j++) {
-      ray.origin.set(Ox + px * (j + 0.5) * dx - fx, y, Oz + pz * (j + 0.5) * dx - fz); ray.direction.set(fx, 0, fz);
-      const hits = B.raycast(ray, THREE.DoubleSide).map(o => o.distance - 1).sort((a, b) => a - b);
-      if (!hits.length) continue;
-      const row = (oy + j) * W2 + ox;
-      for (const d of hits) { const i = Math.floor(d / dx); if (i >= 0 && i < nx) data[(row + i) * 4] = 255; }
-      for (let q = 0; q + 1 < hits.length; q += 2) {
-        const i0 = Math.max(0, Math.floor(hits[q] / dx)), i1 = Math.min(nx - 1, Math.floor(hits[q + 1] / dx));
-        for (let i = i0; i <= i1; i++) data[(row + i) * 4] = 255;
-      }
+  const mark = (i, j, k) => { if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) return; data[(((Math.floor(k / TX) * ny) + j) * W2 + (k % TX) * nx + i) * 4] = 255; };
+  // hits along one ray, as distances in cells: fill cells whose centre is inside a solid;
+  // a solid thinner than a cell (glass, a slab) still blocks the one cell it sits in
+  const fill = (hits, set) => {
+    hits.sort((a, b) => a - b);
+    for (let q = 0; q < hits.length; q += 2) {
+      const a = hits[q], b = q + 1 < hits.length ? hits[q + 1] : a;
+      const c0 = Math.ceil(a - 0.5), c1 = Math.floor(b - 0.5);
+      if (c1 >= c0) for (let c = c0; c <= c1; c++) set(c); else set(Math.floor((a + b) / 2));
     }
+  };
+  const cast = (o, d, off) => B.raycast((ray.origin.set(o[0], o[1], o[2]), ray.direction.set(d[0], d[1], d[2]), ray), THREE.DoubleSide).map(h => (h.distance - off) / dx);
+  for (let k = 0; k < nz; k++) {
+    const y = (k + 0.5) * dx;
+    for (let j = 0; j < ny; j++)   // along the wind
+      fill(cast([Ox + px * (j + 0.5) * dx - fx, y, Oz + pz * (j + 0.5) * dx - fz], [fx, 0, fz], 1), i => mark(i, j, k));
+    for (let i = 0; i < nx; i++)   // across the wind
+      fill(cast([Ox + fx * (i + 0.5) * dx - px, y, Oz + fz * (i + 0.5) * dx - pz], [px, 0, pz], 1), j => mark(i, j, k));
+  }
+  const top = nz * dx + 1;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)   // straight down
+    fill(cast([Ox + fx * (i + 0.5) * dx + px * (j + 0.5) * dx, top, Oz + fz * (i + 0.5) * dx + pz * (j + 0.5) * dx], [0, -1, 0], 0).map(d => nz + 1 / dx - d), k => mark(i, j, k));
+  // walls at an angle to the grid come out as diagonal steps that air would leak through: close them
+  const at = (i, j, k) => data[(((Math.floor(k / TX) * ny) + j) * W2 + (k % TX) * nx + i) * 4];
+  for (let k = 0; k < nz; k++) for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+    const a = at(i, j, k), b = at(i + 1, j, k), c = at(i, j + 1, k), d = at(i + 1, j + 1, k);
+    if (a && d && !b && !c) mark(i + 1, j, k); else if (b && c && !a && !d) mark(i, j, k);
   }
   const tex = new THREE.DataTexture(data, W2, H2, THREE.RGBAFormat, THREE.UnsignedByteType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
@@ -2116,7 +2133,7 @@ function syncWindUI() {
 $('wmode').onchange = () => { syncWindUI(); if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; refreshMode(); } };
 $('wslice').oninput = () => { if (W && W.gpu3d) set3DSlice(+$('wslice').value); else $('wsliceOut').textContent = (+$('wslice').value).toFixed(1) + ' m'; };
 $('wview').onchange = () => { apply3DView(); if (W && W.gpu3d) set3DSlice(W.h); };
-$('wcut').onchange = () => { if (!$('wcut').checked) { $('cut').value = 0; applyCut(); } else if (W && W.gpu3d) set3DSlice(W.h); };
+$('wcut').onchange = () => { if (!$('wcut').checked) { $('cut').value = 0; applyCut(); } else if (W && W.gpu3d) set3DSlice(W.h); else cut2D(); };
 if (!gpu3dOK() || matchMedia('(pointer: coarse)').matches) $('wmode').value = '2d';
 syncWindUI();
 
@@ -2288,7 +2305,9 @@ function locationChanged() {
   buildSunPath(); updateSun(); refreshMode();
 }
 
-$('demo').onclick = () => { rawGeom = demoGeometry(); rawFormat = 'demo'; modelName = 'Farnsworth House (simplified)'; S.units = 'auto'; $('units').value = 'auto'; setModelFromRaw(); };
+// the demo floor is raised 1.6 m, so look at the wind at about chest height inside
+const demoHeights = () => { $('wh').value = 2.8; $('wslice').value = 2.8; if ($('wsliceOut')) $('wsliceOut').textContent = '2.8 m'; };
+$('demo').onclick = () => { demoHeights(); rawGeom = demoGeometry(); rawFormat = 'demo'; modelName = 'Farnsworth House (simplified)'; S.units = 'auto'; $('units').value = 'auto'; setModelFromRaw(); };
 $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await loadFile(f); toast('Model loaded. Check north and units, then run an analysis.'); } catch (err) { toast(err.message || 'Could not read this file.'); } e.target.value = ''; };
 document.querySelector('label.filebtn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 $('units').onchange = e => { S.units = e.target.value; rawGeom && setModelFromRaw(); };
@@ -2429,8 +2448,10 @@ $('runW').onclick = () => {
   if (!geom) return;
   if (W && W.running) { W.running = false; $('runW').textContent = 'Resume'; return; }
   if (W && !W.running && $('runW').textContent === 'Resume') { W.running = true; $('runW').textContent = 'Pause'; return; }
-  cancelJob(); setupWind(); $('runW').textContent = 'Pause'; refreshMode();
+  cancelJob(); setupWind(); $('runW').textContent = 'Pause'; cut2D(); refreshMode();
 };
+// quick 2D: cut the roof off just above the wind plane so the indoor flow is visible
+function cut2D() { if (W && !W.gpu3d && $('wcut').checked) { $('cut').value = Math.min(+$('cut').max, W.h + 0.4).toFixed(1); applyCut(); } }
 ['wdir', 'wspd', 'wh', 'season'].forEach(id => $(id).addEventListener('change', () => { if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; refreshMode(); } }));
 $('cancel').onclick = cancelJob;
 $('lmin').onchange = $('lmax').onchange = () => { S.legendMin = $('lmin').value === '' ? null : +$('lmin').value; S.legendMax = $('lmax').value === '' ? null : +$('lmax').value; refreshMode(); };
@@ -2987,6 +3008,7 @@ fillSelects();
 $('climateInfo').textContent = 'Clear-sky model (no clouds), so radiation is an upper estimate. Winds are typical monsoon values for the Malé area.';
 setSeasonDefaults();
 resize();
+demoHeights();
 rawGeom = demoGeometry();
 setModelFromRaw();
 loop();

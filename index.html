@@ -230,7 +230,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
         <p class="hint">Extruded building outlines around your site, used for shading, radiation and wind. Click Edit heights, then click a building to change or delete it. A building standing where your model sits is left out. Outlines © OpenStreetMap contributors, Overture Maps Foundation.</p>
       </div>
       <label for="climate">Climate data
-        <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
+        <select id="climate"><option value="auto">Automatic: real weather for this location (Open-Meteo)</option><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
       </label>
       <input type="file" id="epwFile" accept=".epw" hidden>
       <p id="climateInfo" class="hint"></p>
@@ -521,17 +521,18 @@ function parseEPW(text) {
   return out;
 }
 function epwWind(months) {
-  const bins = new Array(16).fill(0), spd = new Array(16).fill(0);
+  const bins = new Array(16).fill(0), spd = new Array(16).fill(0), sx = new Array(16).fill(0), sy = new Array(16).fill(0);
   let calm = 0, tot = 0, sumS = 0;
   for (const [m, wd, ws] of S.epw.rows) {
     if (!months.includes(m)) continue;
     tot++;
     if (ws < 0.5) { calm++; continue; }
     const b = Math.round(wd / 22.5) % 16;
-    bins[b]++; spd[b] += ws; sumS += ws;
+    bins[b]++; spd[b] += ws; sumS += ws; sx[b] += Math.sin(wd * D2R); sy[b] += Math.cos(wd * D2R);
   }
   let best = 0; bins.forEach((v, i) => { if (v > bins[best]) best = i; });
-  return { bins, spd, calm, tot, from: best * 22.5, speed: bins[best] ? spd[best] / bins[best] : 3, mean: tot ? sumS / tot : 0 };
+  const dirBest = bins[best] ? (Math.atan2(sx[best], sy[best]) * R2D + 360) % 360 : best * 22.5;
+  return { bins, spd, calm, tot, from: dirBest, speed: bins[best] ? spd[best] / bins[best] : 3, mean: tot ? sumS / tot : 0 };
 }
 
 /* ================= model loading ================= */
@@ -958,7 +959,7 @@ async function runSun(kind) {
   }, me, 0.35, 1);
   if (!ok) return;
   job = null; showProgress(false);
-  const src = S.epw ? `EPW: ${S.epw.city}` : 'clear sky';
+  const src = S.epw ? (S.epw.label || `EPW: ${S.epw.city}`) : 'clear sky';
   results[kind] = {
     vals, periodKey, label,
     title: kind === 'hours' ? (periodKey === 'day' ? 'Direct sun hours' : 'Direct sun hours (avg per day)') : 'Incident solar radiation',
@@ -1679,6 +1680,7 @@ function setDate(m, d) {
 }
 function locationChanged() {
   results = { hours: null, rad: null };
+  if ($('climate').value === 'auto') fetchClimate();
   if (ctx.items.length) { buildCtx(); rebuildAnalysisBvh(); }
   buildSunPath(); updateSun(); refreshMode();
 }
@@ -1728,7 +1730,48 @@ $('setCoords').onclick = () => {
   toast(`Site set to ${c[0].toFixed(5)}, ${c[1].toFixed(5)}`);
 };
 $('coords').addEventListener('keydown', e => { if (e.key === 'Enter') $('setCoords').click(); });
-$('climate').onchange = e => { if (e.target.value === 'epw') $('epwFile').click(); else { S.epw = null; $('climateInfo').textContent = 'Clear-sky model (no clouds), so radiation is an upper estimate. Winds are typical monsoon values for the Malé area.'; results = { hours: null, rad: null }; setSeasonDefaults(); refreshMode(); } };
+$('climate').onchange = e => {
+  if (e.target.value === 'epw') $('epwFile').click();
+  else if (e.target.value === 'auto') fetchClimate(true);
+  else { S.epw = null; $('climateInfo').textContent = 'Clear-sky model (no clouds), so radiation is an upper estimate. Winds are typical monsoon values for the Malé area.'; results = { hours: null, rad: null }; setSeasonDefaults(); refreshMode(); }
+};
+// Real hourly weather for the site: ERA5 reanalysis via Open-Meteo, last 5 full years, averaged by month and hour
+let climateJob = 0;
+async function fetchClimate(force) {
+  const key = S.lat.toFixed(2) + ',' + S.lon.toFixed(2) + ',' + S.tz;
+  if (!force && S.epw && S.epw.key === key) return;
+  const me = ++climateJob;
+  $('climateInfo').textContent = 'Downloading weather data for this location…';
+  const y1 = new Date().getUTCFullYear() - 1, y0 = y1 - 4;
+  const base = `https://archive-api.open-meteo.com/v1/archive?latitude=${S.lat.toFixed(4)}&longitude=${S.lon.toFixed(4)}&start_date=${y0}-01-01&end_date=${y1}-12-31` +
+    `&hourly=wind_speed_10m,wind_direction_10m,shortwave_radiation,direct_normal_irradiance,diffuse_radiation&wind_speed_unit=ms&timezone=GMT&timeformat=unixtime`;
+  let j = null;
+  for (const url of [base + '&models=era5', base]) {
+    try { const r = await fetch(url); const d = await r.json(); if (r.ok && d && d.hourly && d.hourly.time) { j = d; break; } } catch (e) {}
+  }
+  if (me !== climateJob) return;
+  if (!j) {
+    S.epw = null; $('climate').value = 'clear';
+    $('climateInfo').textContent = 'Could not download weather data (it needs the hosted site and an internet connection), so the built-in clear sky and typical winds are used.';
+    results = { hours: null, rad: null }; setSeasonDefaults(); refreshMode(); return;
+  }
+  const H = j.hourly, n = H.time.length, tzs = S.tz * 3600;
+  const acc = Array.from({ length: 12 }, () => Array.from({ length: 24 }, () => ({ dni: 0, dhi: 0, ghi: 0, n: 0 })));
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date((H.time[i] + tzs) * 1000), m = d.getUTCMonth() + 1, hb = (d.getUTCHours() + 23) % 24; // radiation = mean of the preceding hour
+    const g = H.shortwave_radiation[i], b = H.direct_normal_irradiance[i], f = H.diffuse_radiation[i];
+    if (g != null && b != null && f != null) { const c = acc[m - 1][hb]; c.ghi += g; c.dni += b; c.dhi += f; c.n++; }
+    const ws = H.wind_speed_10m[i], wd = H.wind_direction_10m[i];
+    if (ws != null && wd != null) rows.push([m, wd, ws]);
+  }
+  const monthHour = acc.map(mm => mm.map(c => ({ dni: c.n ? c.dni / c.n : 0, dhi: c.n ? c.dhi / c.n : 0, ghi: c.n ? c.ghi / c.n : 0 })));
+  S.epw = { city: 'Open-Meteo', label: `Open-Meteo ERA5 ${y0}–${y1}`, key, lat: S.lat, lon: S.lon, tz: S.tz, rows, monthHour, auto: true };
+  $('climate').value = 'auto';
+  $('climateInfo').textContent = `Real hourly weather ${y0}–${y1} for this location (ERA5 reanalysis, about 25 km grid), averaged by month and hour. Radiation includes real cloud cover; wind presets use the measured prevailing direction and speed. Weather data by Open-Meteo.com (CC BY 4.0), Copernicus ERA5.`;
+  results = { hours: null, rad: null };
+  setSeasonDefaults(); refreshMode();
+}
 $('epwFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) { $('climate').value = S.epw ? 'epw' : 'clear'; return; }
   try {
@@ -2296,6 +2339,7 @@ resize();
 rawGeom = demoGeometry();
 setModelFromRaw();
 loop();
+fetchClimate(true);
 window.__app = { S, map, setMap, frame, runSun, get results() { return results; }, get W() { return W; }, setupWind, refreshMode, get samples() { return samples; } };
 </script>
 </body>

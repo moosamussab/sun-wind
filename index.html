@@ -169,11 +169,16 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <span class="row nowrap"><input id="token" type="password" autocomplete="off" placeholder="Paste token"><button type="button" id="useToken" class="ghost">Use</button></span>
         </label>
         <button type="button" id="pick" class="ghost">Place model: click a point on the map</button>
+        <div class="row nowrap">
+          <button type="button" id="lock" class="ghost" aria-pressed="false" style="flex:1;justify-content:center">Unlock model to move it</button>
+          <button type="button" id="rotL" class="ghost" aria-label="Rotate model 5 degrees anticlockwise" title="Rotate 5° anticlockwise" disabled>⟲ 5°</button>
+          <button type="button" id="rotR" class="ghost" aria-label="Rotate model 5 degrees clockwise" title="Rotate 5° clockwise" disabled>⟳ 5°</button>
+        </div>
         <div class="grid2">
           <label for="baseH">Ground level (m)<input id="baseH" type="number" step="0.1" value="0"></label>
           <label for="gOpacity">Ground results<input type="range" id="gOpacity" min="0.15" max="1" step="0.05" value="0.7"></label>
         </div>
-        <p class="hint">Drag to orbit, right-drag or scroll to zoom, Ctrl-drag to tilt. The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
+        <p class="hint">Left-drag to orbit, right-drag to pan, scroll to zoom. The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
       </div>
       <label for="climate">Climate data
         <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
@@ -363,6 +368,7 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0xcfc8b8, 1.3);
 scene.add(hemi);
@@ -535,7 +541,7 @@ async function loadFile(file) {
   setModelFromRaw();
 }
 
-function setModelFromRaw() {
+function setModelFromRaw(keepView) {
   cancelJob();
   clearWind(); $('runW').textContent = 'Run wind simulation';
   const g = rawGeom.clone();
@@ -573,7 +579,7 @@ function setModelFromRaw() {
   buildDisplay();
   buildSamples();
   results = { hours: null, rad: null };
-  frame('iso');
+  if (!keepView) frame('iso');
   updateSun();
   refreshMode();
   if (sz.y > 300 || span > 3000) toast('This model looks very large. Check the units setting.');
@@ -1300,7 +1306,7 @@ document.querySelector('label.filebtn').addEventListener('keydown', e => { if (e
 $('units').onchange = e => { S.units = e.target.value; rawGeom && setModelFromRaw(); };
 $('up').onchange = e => { S.up = e.target.value; rawGeom && setModelFromRaw(); };
 let northT;
-$('north').oninput = e => { S.north = +e.target.value; $('northOut').textContent = S.north + '°'; clearTimeout(northT); northT = setTimeout(() => rawGeom && setModelFromRaw(), 250); };
+$('north').oninput = e => { S.north = +e.target.value; $('northOut').textContent = S.north + '°'; clearTimeout(northT); northT = setTimeout(() => rawGeom && setModelFromRaw(map.on), 250); };
 $('grid').onchange = e => { S.grid = +e.target.value; if (geom) { buildSamples(); results = { hours: null, rad: null }; clearWind(); refreshMode(); } };
 $('island').onchange = e => {
   if (e.target.value === 'custom') return;
@@ -1381,7 +1387,7 @@ $('modal').onclick = e => { if (e.target.id === 'modal') $('modal').style.displa
 
 /* ================= satellite map (CesiumJS) ================= */
 const CES = 'https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/';
-const map = { on: false, viewer: null, enuInv: null, tileset: null, picking: false, warned: false };
+const map = { on: false, viewer: null, enu: null, enuInv: null, tileset: null, picking: false, warned: false, locked: true, drag: null };
 S.baseH = 0;
 function groundAlpha() { return map.on ? +$('gOpacity').value : 1; }
 function loadScript(src) {
@@ -1406,6 +1412,12 @@ async function createViewer() {
   });
   v.scene.globe.baseColor = C.Color.fromCssColorString('#9fb4bd');
   v.scene.globe.enableLighting = false;
+  // CAD-style navigation: left-drag orbits, right- or middle-drag pans, scroll zooms
+  const ssc = v.scene.screenSpaceCameraController, ET = C.CameraEventType, KM = C.KeyboardEventModifier;
+  ssc.rotateEventTypes = [ET.RIGHT_DRAG, ET.MIDDLE_DRAG];
+  ssc.tiltEventTypes = [ET.LEFT_DRAG, ET.PINCH, { eventType: ET.LEFT_DRAG, modifier: KM.CTRL }];
+  ssc.zoomEventTypes = [ET.WHEEL, ET.PINCH];
+  ssc.lookEventTypes = [];
   v.scene.postRender.addEventListener(() => { if (!map.on) return; syncThree(); updateNorth(); renderer.render(scene, camera); });
   const h = new C.ScreenSpaceEventHandler(v.scene.canvas);
   h.setInputAction(e => {
@@ -1418,7 +1430,82 @@ async function createViewer() {
     setPicking(false);
     setLocation(c.latitude * R2D, c.longitude * R2D, 'Placed on map', false);
   }, C.ScreenSpaceEventType.LEFT_CLICK);
+  // ---- move / rotate the model by dragging (when unlocked)
+  const startDrag = rotate => e => {
+    if (map.locked || map.picking || !geom || !modelHit(e.position)) return;
+    const g = dragPoint(e.position, map.enu, map.enuInv);
+    if (!g) return;
+    map.drag = { rotate, e0: g[0], n0: g[1], enu0: C.Matrix4.clone(map.enu), enuInv0: C.Matrix4.clone(map.enuInv), ang: 0 };
+    v.scene.screenSpaceCameraController.enableInputs = false;
+  };
+  const moveDrag = e => {
+    const d = map.drag;
+    if (!d) { if (!map.locked && geom) v.canvas.style.cursor = modelHit(e.endPosition) ? 'move' : ''; return; }
+    const g = dragPoint(e.endPosition, d.enu0, d.enuInv0);
+    if (!g) return;
+    if (d.rotate) {
+      d.ang = Math.atan2(g[1], g[0]) - Math.atan2(d.n0, d.e0);
+      [modelMesh, edgeLines, anaMesh, windMesh].forEach(o => o && (o.rotation.y = d.ang));
+    } else {
+      const p = C.Matrix4.multiplyByPoint(d.enu0, new C.Cartesian3(g[0] - d.e0, g[1] - d.n0, 0), new C.Cartesian3());
+      const c = C.Cartographic.fromCartesian(p);
+      S.lat = +(c.latitude * R2D).toFixed(7); S.lon = +(c.longitude * R2D).toFixed(7);
+      $('lat').value = S.lat.toFixed(6); $('lon').value = S.lon.toFixed(6);
+      updateEnu(); updateInfo();
+    }
+  };
+  const endDrag = () => {
+    const d = map.drag; if (!d) return;
+    map.drag = null;
+    v.scene.screenSpaceCameraController.enableInputs = true;
+    if (d.rotate) {
+      [modelMesh, edgeLines, anaMesh, windMesh].forEach(o => o && (o.rotation.y = 0));
+      if (Math.abs(d.ang) > 0.002) rotateModel(-d.ang * R2D);
+    } else {
+      S.place = 'Placed on map'; $('island').value = 'custom'; updateInfo();
+    }
+  };
+  h.setInputAction(startDrag(false), C.ScreenSpaceEventType.LEFT_DOWN);
+  h.setInputAction(startDrag(true), C.ScreenSpaceEventType.LEFT_DOWN, C.KeyboardEventModifier.SHIFT);
+  h.setInputAction(moveDrag, C.ScreenSpaceEventType.MOUSE_MOVE);
+  h.setInputAction(moveDrag, C.ScreenSpaceEventType.MOUSE_MOVE, C.KeyboardEventModifier.SHIFT);
+  h.setInputAction(endDrag, C.ScreenSpaceEventType.LEFT_UP);
+  h.setInputAction(endDrag, C.ScreenSpaceEventType.LEFT_UP, C.KeyboardEventModifier.SHIFT);
   map.viewer = v;
+}
+const _rc = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+function modelHit(pos) {
+  const cv = map.viewer.canvas;
+  _ndc.set(pos.x / cv.clientWidth * 2 - 1, -(pos.y / cv.clientHeight) * 2 + 1);
+  _rc.setFromCamera(_ndc, camera);
+  return !!bvh.raycastFirst(_rc.ray, THREE.DoubleSide);
+}
+// screen point -> (east, north) metres on the ground plane of a fixed ENU frame
+function dragPoint(pos, enu, enuInv) {
+  const C = window.Cesium, v = map.viewer;
+  const ray = v.camera.getPickRay(pos);
+  if (!ray) return null;
+  const o = C.Matrix4.getTranslation(enu, new C.Cartesian3());
+  const nrm = C.Matrix4.multiplyByPointAsVector(enu, new C.Cartesian3(0, 0, 1), new C.Cartesian3());
+  const hit = C.IntersectionTests.rayPlane(ray, C.Plane.fromPointNormal(o, C.Cartesian3.normalize(nrm, nrm)));
+  if (!hit) return null;
+  const l = C.Matrix4.multiplyByPoint(enuInv, hit, new C.Cartesian3());
+  return [l.x, l.y];
+}
+function rotateModel(deg) {
+  S.north = Math.round(((S.north + deg) % 360 + 360) % 360);
+  $('north').value = S.north; $('northOut').textContent = S.north + '°';
+  if (rawGeom) setModelFromRaw(true);
+}
+function setLocked(locked) {
+  map.locked = locked;
+  $('lock').textContent = locked ? 'Unlock model to move it' : 'Lock model';
+  $('lock').setAttribute('aria-pressed', String(!locked));
+  $('lock').classList.toggle('picking', !locked);
+  $('rotL').disabled = $('rotR').disabled = locked;
+  edgeMat.color.set(locked ? 0x46525b : 0xe8892b); edgeMat.opacity = locked ? 0.5 : 0.95;
+  if (map.viewer) map.viewer.canvas.style.cursor = '';
+  if (!locked) toast('Drag the model to move it. Hold Shift and drag to rotate it.');
 }
 async function setBasemap(kind) {
   const C = window.Cesium, v = map.viewer;
@@ -1450,7 +1537,8 @@ async function setBasemap(kind) {
 function updateEnu() {
   const C = window.Cesium; if (!C) return;
   const o = C.Cartesian3.fromDegrees(S.lon, S.lat, S.baseH || 0);
-  map.enuInv = C.Matrix4.inverse(C.Transforms.eastNorthUpToFixedFrame(o), new C.Matrix4());
+  map.enu = C.Transforms.eastNorthUpToFixedFrame(o);
+  map.enuInv = C.Matrix4.inverse(map.enu, new C.Matrix4());
 }
 const _p = {}, _d = {}, _u = {};
 function syncThree() {
@@ -1496,7 +1584,7 @@ async function setMap(on) {
     mapFrame('iso');
     setTimeout(() => { if (map.on && !map.tileset && !map.viewer.scene.globe.tilesLoaded) imageryFailed(); }, 10000);
   } else {
-    map.on = false; setPicking(false);
+    map.on = false; setPicking(false); setLocked(true);
     $('cesium').classList.remove('on'); $('stage').classList.remove('map'); $('mapOpts').classList.remove('on');
     controls.enabled = true;
     frame('iso');
@@ -1508,6 +1596,9 @@ $('mapOn').onchange = e => setMap(e.target.checked);
 $('basemap').onchange = e => map.viewer && setBasemap(e.target.value);
 $('useToken').onclick = () => map.viewer && setBasemap($('basemap').value);
 $('pick').onclick = () => setPicking(!map.picking);
+$('lock').onclick = () => setLocked(!map.locked);
+$('rotL').onclick = () => rotateModel(-5);
+$('rotR').onclick = () => rotateModel(5);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && map.picking) setPicking(false); });
 $('baseH').onchange = () => { S.baseH = +$('baseH').value || 0; updateEnu(); };
 $('gOpacity').oninput = () => refreshMode();

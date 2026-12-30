@@ -6,7 +6,8 @@ Sun, shadow, solar radiation and wind analysis for building designs, in the brow
 
 ## What it does
 - **Load a model:** OBJ, GLB, STL, DAE or 3DS (e.g. ArchiCAD 3D window → Save as OBJ). The file stays on your computer.
-- **Place it:** pick a preset island, paste coordinates from Google Maps, or click a point on the satellite map.
+- **Place it:** pick a preset island, paste coordinates from Google Maps, or click a point on the satellite map. Unlock the model to drag it into position (Shift-drag or the 5° buttons to rotate).
+- **Navigate like CAD:** left-drag to orbit, right-drag to pan, scroll to zoom.
 - **Sun:** live shadows, sun path diagram, equinox and solstice dates.
 - **Sun hours and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.
 - **Wind:** indicative 2D flow at pedestrian height, with Maldives monsoon presets (Iruvai / Hulhangu) or wind from an EPW file.

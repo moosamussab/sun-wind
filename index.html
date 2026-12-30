@@ -17,10 +17,27 @@
   --line:#d6dde0;
   --accent:#0b7a83;
   --sun:#e8892b;
+  --field:#ffffff;
+  --overlay:rgba(255,255,255,.92);
+  --stage:#f6f7f6;
+  --on-ink:#ffffff;
   --display:"Archivo", "Helvetica Neue", Arial, sans-serif;
   --body:"IBM Plex Sans", "Segoe UI", Arial, sans-serif;
   --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
   color-scheme: light;
+}
+html.dark{
+  --ink:#e2e8ec;
+  --muted:#93a1ab;
+  --paper:#12171b;
+  --panel:#1a2026;
+  --line:#2e3840;
+  --accent:#2aa9b3;
+  --field:#222a31;
+  --overlay:rgba(26,32,38,.92);
+  --stage:#151a1f;
+  --on-ink:#12171b;
+  color-scheme: dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -29,32 +46,34 @@ body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
 #panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 40px;display:flex;flex-direction:column;gap:18px}
 .brand h1{font:700 22px/1.1 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
 .brand p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.brand .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#themeBtn{padding:5px 10px;font-size:12px}
 .group{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
 .group h2{font:600 12px/1 var(--display);text-transform:uppercase;letter-spacing:.08em;margin:0;display:flex;align-items:center;gap:8px;color:var(--ink)}
-.step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:#fff;font:600 11px var(--mono)}
+.step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--on-ink);font:600 11px var(--mono)}
 label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
 label.inline{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:13px}
-select,input[type=number],input[type=text]{font:14px var(--body);color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%}
-input[type=range]{display:block;width:100%;align-self:stretch;min-width:0;margin:4px 0 0;accent-color:var(--accent)}
+select,input[type=number],input[type=text]{font:14px var(--body);color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 8px;width:100%}
+input[type=range]{display:block;width:100%;min-width:100%;box-sizing:border-box;align-self:stretch;margin:4px 0 0;accent-color:var(--accent)}
 select:focus-visible,input:focus-visible,button:focus-visible,.filebtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button,.filebtn{font:600 13px var(--body);border-radius:6px;padding:8px 12px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:#fff;display:inline-flex;align-items:center;gap:6px}
-button.ghost,.filebtn.ghost{background:#fff;color:var(--ink);border-color:var(--line)}
+button,.filebtn{font:600 13px var(--body);border-radius:6px;padding:8px 12px;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--on-ink);display:inline-flex;align-items:center;gap:6px}
+button.ghost,.filebtn.ghost{background:var(--field);color:var(--ink);border-color:var(--line)}
 button.ghost:hover{border-color:var(--ink)}
 button.run{background:var(--accent);border-color:var(--accent);width:100%;justify-content:center;padding:10px}
 button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{font:500 12px var(--mono);padding:4px 8px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
-.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip{font:500 12px var(--mono);padding:4px 8px;border-radius:99px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+.chip.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .hint{margin:0;color:var(--muted);font-size:12px}
 .meta{margin:0;font:12px var(--mono);color:var(--ink);background:var(--paper);border-radius:6px;padding:6px 8px}
 .meta:empty{display:none}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.tabs button{border:0;border-radius:0;background:#fff;color:var(--ink);font-weight:500;font-size:12px;padding:9px 4px;justify-content:center;border-right:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;background:var(--field);color:var(--ink);font-weight:500;font-size:12px;padding:9px 4px;justify-content:center;border-right:1px solid var(--line)}
 .tabs button:last-child{border-right:0}
-.tabs button[aria-selected=true]{background:var(--ink);color:#fff}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--on-ink)}
 .pane{display:none;flex-direction:column;gap:10px}
 .pane.on{display:flex}
 .readout{font:12px/1.6 var(--mono);color:var(--ink);display:grid;grid-template-columns:auto 1fr;gap:0 10px}
@@ -65,12 +84,12 @@ table.stats td{padding:3px 0;border-bottom:1px solid var(--paper)}
 table.stats td:first-child{color:var(--muted);width:72px}
 table.stats td.v{text-align:right;width:70px}
 .bar{height:8px;border-radius:2px;background:var(--accent);min-width:1px}
-#stage{position:relative;overflow:hidden;background:#f6f7f6}
+#stage{position:relative;overflow:hidden;background:var(--stage)}
 #view{display:block;width:100%;height:100%;touch-action:none}
 .overlay{position:absolute;pointer-events:none}
-#info{top:12px;left:12px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.5 var(--mono);max-width:calc(100% - 120px)}
+#info{top:12px;left:12px;background:var(--overlay);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:12px/1.5 var(--mono);max-width:calc(100% - 120px)}
 #info strong{font:700 14px var(--display);display:block}
-#legend{right:14px;top:12px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:none;font:11px var(--mono)}
+#legend{right:14px;top:12px;background:var(--overlay);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:none;font:11px var(--mono)}
 #legend .ttl{font:600 12px var(--body);margin-bottom:6px;max-width:150px}
 #legend .scale{display:grid;grid-template-columns:16px auto;gap:0 8px}
 #legend .sw{height:18px}
@@ -88,20 +107,20 @@ table.stats td.v{text-align:right;width:70px}
 #mapOpts{display:none;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
 #mapOpts.on{display:flex}
 .ctxbox{display:flex;flex-direction:column;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px}
-#ctxSel{padding:8px;border-radius:6px;background:#fff4e8;border:1px solid var(--sun)}
+#ctxSel{padding:8px;border-radius:6px;background:rgba(232,137,43,.12);border:1px solid var(--sun)}
 button.on{background:var(--sun);border-color:var(--sun);color:#fff}
 button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
 #views{position:absolute;right:14px;bottom:14px;display:flex;gap:6px}
-#views button{background:rgba(255,255,255,.95);color:var(--ink);border-color:var(--line);padding:6px 10px;font-size:12px}
-#progress{left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;width:min(320px,80%);display:none;pointer-events:auto;box-shadow:0 8px 30px rgba(28,42,51,.12)}
+#views button{background:var(--overlay);color:var(--ink);border-color:var(--line);padding:6px 10px;font-size:12px}
+#progress{left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;width:min(320px,80%);display:none;pointer-events:auto;box-shadow:0 8px 30px rgba(28,42,51,.12)}
 #progress .t{font-weight:600;margin-bottom:8px}
 #progress .track{height:6px;background:var(--paper);border-radius:3px;overflow:hidden}
 #progress .fill{height:100%;width:0;background:var(--accent)}
 #progress .row{justify-content:space-between;margin-top:8px;font:12px var(--mono);color:var(--muted)}
 #progress button{padding:4px 10px;font-size:12px}
-#toast{left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;display:none;max-width:80%}
+#toast{left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);border-radius:8px;padding:8px 14px;font-size:13px;display:none;max-width:80%}
 #modal{position:fixed;inset:0;background:rgba(20,28,34,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
-#modal .box{background:#fff;border-radius:10px;padding:14px;max-width:min(1100px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+#modal .box{background:var(--panel);border-radius:10px;padding:14px;max-width:min(1100px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
 #modal img{max-width:100%;border:1px solid var(--line)}
 #rose{width:100%;max-width:220px;aspect-ratio:1;align-self:center;display:none}
 @media (max-width:820px){
@@ -111,6 +130,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script>try { if (localStorage.getItem('sw-theme') !== 'light') document.documentElement.classList.add('dark'); } catch (e) { document.documentElement.classList.add('dark'); }</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -123,7 +143,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
 <div id="app">
   <aside id="panel">
     <header class="brand">
-      <h1>Sun &amp; Wind</h1>
+      <div class="top"><h1>Sun &amp; Wind</h1><button type="button" id="themeBtn" class="ghost">Light mode</button></div>
       <p>Sun, shadow, radiation and wind analysis for any building, anywhere. Maldives islands and monsoon presets built in. Runs in your browser, with no scripting needed.</p>
     </header>
 
@@ -305,8 +325,8 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
     <div id="info" class="overlay"></div>
     <div id="legend" class="overlay"></div>
     <svg id="north" class="overlay" viewBox="-23 -23 46 46" aria-label="North arrow">
-      <circle r="21" fill="rgba(255,255,255,.92)" stroke="#d6dde0"/>
-      <g id="northRot"><path d="M0,-16 L6,6 L0,2 L-6,6 Z" fill="#1c2a33"/><text y="-6" x="0" text-anchor="middle" font-size="8" font-family="IBM Plex Mono" fill="#fff" transform="translate(0,12)">N</text></g>
+      <circle r="21" style="fill:var(--overlay);stroke:var(--line)"/>
+      <g id="northRot"><path d="M0,-16 L6,6 L0,2 L-6,6 Z" style="fill:var(--ink)"/><text y="-6" x="0" text-anchor="middle" font-size="8" font-family="IBM Plex Mono" style="fill:var(--on-ink)" transform="translate(0,12)">N</text></g>
     </svg>
     <div id="views">
       <button type="button" data-view="iso">3D</button>
@@ -387,6 +407,13 @@ let samples = null;
 let results = { hours: null, rad: null };
 let job = null;
 
+// Your model is warm sand; surrounding buildings are cool grey, so the two read apart in both themes
+const THEME = {
+  light: { bg: 0xf6f7f6, ground: 0xdcd6c6, model: 0xf1d6a8, edge: 0x5a4630, ctx: 0xb7c1c8, ctxOff: 0xdfe4e7, ctxEdge: 0x7d8992, lines: 0x8a959d, ring: 0x1c2a33, label: '#1c2a33', muted: '#5f6e78', hemi: 1.3 },
+  dark:  { bg: 0x151a1f, ground: 0x2b3137, model: 0xf2d2a0, edge: 0x3a2a18, ctx: 0x59646e, ctxOff: 0x343c43, ctxEdge: 0x2a3138, lines: 0x6d7a84, ring: 0xcfd8de, label: '#dfe6ea', muted: '#93a1ab', hemi: 1.1 }
+};
+const isDark = () => document.documentElement.classList.contains('dark');
+const TH = () => THEME[isDark() ? 'dark' : 'light'];
 /* ================= three.js scene ================= */
 const canvas = $('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -395,7 +422,7 @@ renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf6f7f6);
+scene.background = new THREE.Color(TH().bg);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 5000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -411,9 +438,9 @@ sunLight.shadow.bias = -0.0004;
 sunLight.shadow.normalBias = 0.02;
 scene.add(sunLight, sunLight.target);
 
-const modelMat = new THREE.MeshStandardMaterial({ color: 0xebe9e4, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-const groundMat = new THREE.MeshStandardMaterial({ color: 0xdcd6c6, roughness: 1 });
-const edgeMat = new THREE.LineBasicMaterial({ color: 0x46525b, transparent: true, opacity: 0.5 });
+const modelMat = new THREE.MeshStandardMaterial({ color: TH().model, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+const groundMat = new THREE.MeshStandardMaterial({ color: TH().ground, roughness: 1 });
+const edgeMat = new THREE.LineBasicMaterial({ color: TH().edge, transparent: true, opacity: 0.7 });
 const anaMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const shadowMat = new THREE.ShadowMaterial({ opacity: 0.4 });
 let windPart = null;
@@ -694,7 +721,7 @@ function drawGumLabel(delta) {
 }
 function showGumball() { if (gum.group) gum.group.visible = map.on && !map.locked; }
 
-function makeLabel(txt, color = '#1c2a33') {
+function makeLabel(txt, color = TH().label) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'); x.fillStyle = color; x.font = '600 40px IBM Plex Mono, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 32, 34);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -704,7 +731,7 @@ function makeLabel(txt, color = '#1c2a33') {
 function buildSunPath() {
   if (sunPathGroup) { scene.remove(sunPathGroup); sunPathGroup.traverse(o => { o.geometry && o.geometry.dispose(); }); }
   const R = groundHalf * 0.92, grp = new THREE.Group();
-  const lineMat = new THREE.LineBasicMaterial({ color: 0x8a959d, transparent: true, opacity: 0.55 });
+  const lineMat = new THREE.LineBasicMaterial({ color: TH().lines, transparent: true, opacity: 0.55 });
   const toV = v => new THREE.Vector3(v[0] * R, v[1] * R, v[2] * R);
   // date arcs (21st of each month)
   for (let m = 1; m <= 12; m++) {
@@ -717,15 +744,15 @@ function buildSunPath() {
     const pts = [];
     for (let d = 1; d <= 366; d += 4) { const p = sunPos(Math.min(d, 365), h); if (p.alt > 0) pts.push(toV(p.v)); }
     if (pts.length > 1) grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
-    const lp = sunPos(doyOf(3, 21), h); if (lp.alt > 4) { const l = makeLabel(String(h), '#5f6e78'); l.position.copy(toV(lp.v)).multiplyScalar(1.04); l.scale.setScalar(R * 0.06); grp.add(l); }
+    const lp = sunPos(doyOf(3, 21), h); if (lp.alt > 4) { const l = makeLabel(String(h), TH().muted); l.position.copy(toV(lp.v)).multiplyScalar(1.04); l.scale.setScalar(R * 0.06); grp.add(l); }
   }
   // compass ring
   const ring = [];
   for (let a = 0; a <= 360; a += 3) ring.push(new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R));
-  grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: 0x1c2a33 })));
+  grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: TH().ring })));
   const ticks = [];
   for (let a = 0; a < 360; a += 15) { const k = a % 90 === 0 ? 0.92 : 0.96; ticks.push(new THREE.Vector3(Math.sin(a * D2R) * R * k, 0.05, -Math.cos(a * D2R) * R * k), new THREE.Vector3(Math.sin(a * D2R) * R, 0.05, -Math.cos(a * D2R) * R)); }
-  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: 0x1c2a33 })));
+  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), new THREE.LineBasicMaterial({ color: TH().ring })));
   [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => { const l = makeLabel(t); l.position.set(Math.sin(a * D2R) * R * 1.08, 0.5, -Math.cos(a * D2R) * R * 1.08); l.scale.setScalar(R * 0.09); grp.add(l); });
   // today's arc
   const todayMat = new THREE.LineBasicMaterial({ color: 0xe8892b });
@@ -1027,7 +1054,7 @@ function drawRose(w) {
   const x = c.getContext('2d'), R = 180, cx = 220, cy = 220;
   x.clearRect(0, 0, 440, 440);
   const mx = Math.max(...w.bins) / (w.tot || 1);
-  x.strokeStyle = '#d6dde0'; x.lineWidth = 1;
+  x.strokeStyle = isDark() ? '#2e3840' : '#d6dde0'; x.lineWidth = 1;
   for (let k = 1; k <= 4; k++) { x.beginPath(); x.arc(cx, cy, R * k / 4, 0, 7); x.stroke(); }
   w.bins.forEach((v, i) => {
     const f = (v / (w.tot || 1)) / (mx || 1), a0 = (i * 22.5 - 9 - 90) * D2R, a1 = (i * 22.5 + 9 - 90) * D2R;
@@ -1035,9 +1062,9 @@ function drawRose(w) {
     x.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
     x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, R * f, a0, a1); x.closePath(); x.fill();
   });
-  x.fillStyle = '#1c2a33'; x.font = '600 22px IBM Plex Mono'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = TH().label; x.font = '600 22px IBM Plex Mono'; x.textAlign = 'center'; x.textBaseline = 'middle';
   [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, a]) => x.fillText(t, cx + Math.sin(a * D2R) * (R + 22), cy - Math.cos(a * D2R) * (R + 22)));
-  x.font = '18px IBM Plex Mono'; x.fillStyle = '#5f6e78';
+  x.font = '18px IBM Plex Mono'; x.fillStyle = TH().muted;
   x.fillText(`calm ${Math.round(w.calm / (w.tot || 1) * 100)}% · mean ${w.mean.toFixed(1)} m/s`, cx, 432);
 }
 
@@ -1551,7 +1578,7 @@ function refreshMode() {
   if (anaMesh) anaMesh.visible = !!(showRes || (m === 'wind' && W));
   if (m === 'wind' && !W && modelMesh) modelMesh.visible = true;
   if (groundMesh) { groundMesh.material = map.on ? shadowMat : groundMat; groundMesh.visible = !(showRes || (m === 'wind' && W)); }
-  scene.background = map.on ? null : new THREE.Color(0xf6f7f6);
+  scene.background = map.on ? null : new THREE.Color(TH().bg);
   if (windMesh) windMesh.material.opacity = map.on ? 0.82 : 0.96;
   if (sunPathGroup) sunPathGroup.visible = m === 'sun' && $('sunpath').checked;
   sunLight.castShadow = m === 'sun';
@@ -1599,27 +1626,29 @@ function exportImage() {
   const pad = 110;
   const c = document.createElement('canvas'); c.width = Wd; c.height = Hd + pad;
   const x = c.getContext('2d');
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+  const css = getComputedStyle(document.documentElement), cv = k => css.getPropertyValue(k).trim();
+  const INK = cv('--ink'), MUTED = cv('--muted');
+  x.fillStyle = cv('--stage'); x.fillRect(0, 0, c.width, c.height);
   if (map.on && map.viewer) x.drawImage(map.viewer.canvas, 0, pad, Wd, Hd);
   x.drawImage(src, 0, pad, Wd, Hd);
   let title = 'Sun & shadow', sub = $('info').innerText.split('\n').slice(1).join(' ');
   let leg = null;
   if ((S.mode === 'hours' || S.mode === 'rad') && results[S.mode]) { const r = results[S.mode]; title = r.title; sub = r.sub; leg = [r.lo, r.hi, r.unit]; }
   if (S.mode === 'wind' && W) { title = `Wind speed at ${W.h} m`; sub = `From ${Math.round(W.from)}° at ${W.speed} m/s · ${S.place}`; leg = [0, W.Uh * 1.5, 'm/s']; }
-  x.fillStyle = '#1c2a33'; x.font = '700 40px Archivo, Arial'; x.textBaseline = 'top'; x.fillText(title, 36, 26);
-  x.font = '22px IBM Plex Mono, monospace'; x.fillStyle = '#5f6e78'; x.fillText(`${sub}  ·  ${modelName}`, 36, 74);
+  x.fillStyle = INK; x.font = '700 40px Archivo, Arial'; x.textBaseline = 'top'; x.fillText(title, 36, 26);
+  x.font = '22px IBM Plex Mono, monospace'; x.fillStyle = MUTED; x.fillText(`${sub}  ·  ${modelName}`, 36, 74);
   if (leg) {
     const [lo, hi, unit] = leg, lx = Wd - 150, ly = pad + 30, sh = 26;
-    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(lx - 16, ly - 40, 150, 11 * sh + 56);
-    x.fillStyle = '#1c2a33'; x.font = '600 18px IBM Plex Sans, Arial'; x.fillText(unit, lx, ly - 30);
-    for (let i = 10; i >= 0; i--) { const [r, g, b] = palRGB(i / 10); x.fillStyle = `rgb(${r|0},${g|0},${b|0})`; x.fillRect(lx, ly + (10 - i) * sh, 22, sh); x.fillStyle = '#1c2a33'; x.font = '16px IBM Plex Mono'; x.fillText(fmtNum(lo + (hi - lo) * i / 10), lx + 32, ly + (10 - i) * sh + 5); }
+    x.fillStyle = cv('--overlay'); x.fillRect(lx - 16, ly - 40, 150, 11 * sh + 56);
+    x.fillStyle = INK; x.font = '600 18px IBM Plex Sans, Arial'; x.fillText(unit, lx, ly - 30);
+    for (let i = 10; i >= 0; i--) { const [r, g, b] = palRGB(i / 10); x.fillStyle = `rgb(${r|0},${g|0},${b|0})`; x.fillRect(lx, ly + (10 - i) * sh, 22, sh); x.fillStyle = INK; x.font = '16px IBM Plex Mono'; x.fillText(fmtNum(lo + (hi - lo) * i / 10), lx + 32, ly + (10 - i) * sh + 5); }
   }
   // north arrow
   const ang = parseFloat(($('northRot').getAttribute('transform') || 'rotate(0)').replace(/[^\d.-]/g, '')) || 0;
   x.save(); x.translate(70, pad + Hd - 70); x.rotate(ang * D2R);
-  x.fillStyle = '#1c2a33'; x.beginPath(); x.moveTo(0, -36); x.lineTo(14, 14); x.lineTo(0, 5); x.lineTo(-14, 14); x.closePath(); x.fill();
+  x.fillStyle = INK; x.beginPath(); x.moveTo(0, -36); x.lineTo(14, 14); x.lineTo(0, 5); x.lineTo(-14, 14); x.closePath(); x.fill();
   x.font = '600 20px IBM Plex Mono'; x.textAlign = 'center'; x.fillText('N', 0, -64); x.restore();
-  x.fillStyle = '#5f6e78'; x.font = '16px IBM Plex Mono'; x.textAlign = 'right'; x.fillText('Sun & Wind', Wd - 24, c.height - 30);
+  x.fillStyle = MUTED; x.font = '16px IBM Plex Mono'; x.textAlign = 'right'; x.fillText('Sun & Wind', Wd - 24, c.height - 30);
   $('exportImg').src = c.toDataURL('image/png');
   $('modal').style.display = 'flex';
 }
@@ -1876,7 +1905,7 @@ function setLocked(locked) {
   $('lock').setAttribute('aria-pressed', String(!locked));
   $('lock').classList.toggle('picking', !locked);
   $('rotL').disabled = $('rotR').disabled = locked;
-  edgeMat.color.set(locked ? 0x46525b : 0xe8892b); edgeMat.opacity = locked ? 0.5 : 0.95;
+  edgeMat.color.set(locked ? TH().edge : 0xe8892b); edgeMat.opacity = locked ? 0.7 : 0.95;
   showGumball();
   if (map.viewer) map.viewer.canvas.style.cursor = '';
   if (!locked) toast('Drag the model to move it. Drag the orange ring to rotate it in 1° steps.');
@@ -1983,7 +2012,7 @@ try { const t = localStorage.getItem('sw-ion-token'); if (t) $('token').value = 
 const ctx = { items: [], credit: 'OpenStreetMap contributors', use: true, edit: false, sel: -1, group: new THREE.Group(), mesh: null, edges: null, owner: null, lat0: 0, lon0: 0 };
 scene.add(ctx.group);
 const ctxMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
-const ctxEdgeMat = new THREE.LineBasicMaterial({ color: 0x6d7a83, transparent: true, opacity: 0.6 });
+const ctxEdgeMat = new THREE.LineBasicMaterial({ color: TH().ctxEdge, transparent: true, opacity: 0.6 });
 function mPerDeg(lat) {
   const p = lat * D2R;
   return [111412.84 * Math.cos(p) - 93.5 * Math.cos(3 * p), 111132.92 - 559.82 * Math.cos(2 * p) + 1.175 * Math.cos(4 * p)];
@@ -2161,7 +2190,7 @@ function paintCtx() {
   const col = ctx.mesh.geometry.attributes.color, a = col.array, c = new THREE.Color();
   for (let t = 0; t < ctx.owner.length; t++) {
     const sel = ctx.owner[t] === ctx.sel;
-    c.set(sel ? 0xe8892b : ctx.use ? 0xc3ccd2 : 0xe4e8ea);
+    c.set(sel ? 0xe8892b : ctx.use ? TH().ctx : TH().ctxOff);
     for (let k = 0; k < 3; k++) { a[(t * 3 + k) * 3] = c.r; a[(t * 3 + k) * 3 + 1] = c.g; a[(t * 3 + k) * 3 + 2] = c.b; }
   }
   col.needsUpdate = true;
@@ -2227,6 +2256,25 @@ canvas.addEventListener('pointerup', e => {
   const r = canvas.getBoundingClientRect();
   ctxPick({ x: e.clientX - r.left, y: e.clientY - r.top }, canvas);
 });
+
+/* ================= light / dark ================= */
+function applyTheme() {
+  const t = TH();
+  modelMat.color.set(t.model); groundMat.color.set(t.ground); ctxEdgeMat.color.set(t.ctxEdge);
+  if (map.locked !== false) edgeMat.color.set(t.edge);
+  hemi.intensity = t.hemi;
+  $('themeBtn').textContent = isDark() ? 'Light mode' : 'Dark mode';
+  if (bounds) { buildSunPath(); updateSun(); }
+  paintCtx();
+  if (S.mode === 'wind' && !W) setSeasonDefaults();
+  refreshMode();
+}
+$('themeBtn').onclick = () => {
+  document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('sw-theme', isDark() ? 'dark' : 'light'); } catch (e) {}
+  applyTheme();
+};
+$('themeBtn').textContent = isDark() ? 'Light mode' : 'Dark mode';
 
 /* ================= loop ================= */
 function loop() {

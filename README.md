@@ -8,6 +8,7 @@ Sun, shadow, solar radiation and wind analysis for building designs, in the brow
 - **Load a model:** OBJ, GLB, STL, DAE or 3DS (e.g. ArchiCAD 3D window → Save as OBJ). The file stays on your computer.
 - **Place it:** pick a preset island, paste coordinates from Google Maps, or click a point on the satellite map. Unlock the model to drag it into position, and drag the orange ring (gumball) to rotate it in 1° steps.
 - **Navigate like CAD:** left-drag to orbit, right-drag to pan, scroll to zoom.
+- **Dark mode** by default, with a light mode switch.
 - **Context:** load surrounding buildings from Overture Maps (OpenStreetMap + Google + Microsoft outlines) or OpenStreetMap only (outlines extruded to their recorded height or a default number of floors); edit heights or delete buildings. They count for shading, radiation and wind.
 - **Sun:** live shadows, sun path diagram, equinox and solstice dates.
 - **Sun hours and radiation:** per-surface results with self-shading and neighbours, plus averages by façade orientation.

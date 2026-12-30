@@ -186,7 +186,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
       <div class="ctxbox">
         <strong style="font-size:13px">Surrounding buildings</strong>
         <div class="grid3">
-          <label for="ctxR">Radius<select id="ctxR"><option value="60">60 m</option><option value="120" selected>120 m</option><option value="200">200 m</option><option value="300">300 m</option></select></label>
+          <label for="ctxR">Radius<select id="ctxR"><option value="60">60 m</option><option value="120" selected>120 m</option><option value="200">200 m</option><option value="300">300 m</option><option value="500">500 m</option><option value="800">800 m</option><option value="1000">1 km</option></select></label>
           <label for="ctxFH">Floor height (m)<input id="ctxFH" type="number" step="0.1" min="2" value="3.2"></label>
           <label for="ctxFl">Floors if unknown<input id="ctxFl" type="number" step="1" min="1" value="3"></label>
         </div>
@@ -273,6 +273,9 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="wspd">Speed (m/s)<input id="wspd" type="number" min="0.5" max="30" step="0.1"></label>
           <label for="wh">Height (m)<input id="wh" type="number" min="0.3" step="0.1" value="1.5"></label>
         </div>
+        <label for="wres">Detail
+          <select id="wres"><option value="fast">Fast (coarser cells, quicker to settle)</option><option value="detail">Detailed (finer cells, slower)</option></select>
+        </label>
         <canvas id="rose" width="440" height="440" aria-label="Wind rose for the selected season"></canvas>
         <button type="button" class="run" id="runW">Run wind simulation</button>
         <div class="row">
@@ -413,6 +416,7 @@ const groundMat = new THREE.MeshStandardMaterial({ color: 0xdcd6c6, roughness: 1
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x46525b, transparent: true, opacity: 0.5 });
 const anaMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const shadowMat = new THREE.ShadowMaterial({ opacity: 0.4 });
+let windPart = null;
 let modelMesh = null, edgeLines = null, groundMesh = null, anaMesh = null, sunPathGroup = null, sunBall = null, windMesh = null;
 
 function resize() {
@@ -1044,12 +1048,23 @@ function setupWind() {
   const phi = Math.atan2(-fz, fx);
   const px = -Math.sin(phi), pz = -Math.cos(phi);
   const sz = new THREE.Vector3(); bounds.getSize(sz);
-  const D = Math.max(ctx.use && ctx.mesh ? 60 : 8, Math.hypot(sz.x, sz.z));
-  const L = D * 4.2, Wd = D * 2.6;
-  let nx = 260, dx = L / nx, ny = Math.round(Wd / dx);
-  if (ny > 170) { ny = 170; }
+  const D = Math.max(8, Math.hypot(sz.x, sz.z));
+  const hasCtx = !!(ctx.use && ctx.mesh);
+  const gpu = gpuWindOK();
+  // with surroundings, the wind area covers the whole loaded neighbourhood so the wind enters from open air
+  let L, Wd, shift;
+  if (hasCtx) { const span = Math.max(D * 2.5, 2 * (ctx.radius || 120) + 40); L = span * 1.2; Wd = span; shift = 0.05; }
+  else { L = D * 4.2; Wd = D * 2.6; shift = 0.2; }
+  let nx, ny, dx;
+  if (gpu) {
+    const maxCells = $('wres').value === 'detail' ? 1024 * 1024 : 512 * 512;
+    dx = Math.max(0.5, Math.sqrt(L * Wd / maxCells));
+    nx = Math.min(2048, Math.round(L / dx)); ny = Math.min(2048, Math.round(Wd / dx));
+  } else {
+    nx = 260; dx = L / nx; ny = Math.min(170, Math.round(Wd / dx));
+  }
   const Wdom = ny * dx;
-  const Cx = fx * L * 0.2, Cz = fz * L * 0.2;
+  const Cx = fx * L * shift, Cz = fz * L * shift;
   const Ox = Cx - fx * L / 2 - px * Wdom / 2, Oz = Cz - fz * L / 2 - pz * Wdom / 2;
   const n = nx * ny;
   const solid = new Uint8Array(n);
@@ -1064,6 +1079,10 @@ function setupWind() {
       for (let i = i0; i <= i1; i++) solid[j * nx + i] = 1;
     }
   }
+  // building centre in grid cells, for the stats zone
+  const bi = ((0 - Ox) * fx + (0 - Oz) * fz) / dx, bj = ((0 - Ox) * px + (0 - Oz) * pz) / dx;
+  const zone = { i0: Math.floor(bi - D * 0.9 / dx), i1: Math.ceil(bi + D * 1.3 / dx), j0: Math.floor(bj - D * 0.9 / dx), j1: Math.ceil(bj + D * 0.9 / dx) };
+  if (gpu) { setupWindGPU({ nx, ny, dx, solid, fx, fz, px, pz, Ox, Oz, L, Wdom, D, speed, h, from, zone }); return; }
   const u0 = 0.08, tau = 0.56;
   const f = new Float32Array(9 * n), f2 = new Float32Array(9 * n);
   const feq = k => WT[k] * (1 + 3 * EX[k] * u0 + 4.5 * (EX[k] * u0) ** 2 - 1.5 * u0 * u0);
@@ -1093,7 +1112,7 @@ function setupWind() {
   };
   for (let i = 0; i < NP; i++) respawn(i, true);
   // near-building zone (cells) for stats
-  W.zone = { i0: Math.floor((L * 0.3 - D * 0.9) / dx), i1: Math.floor((L * 0.3 + D * 1.3) / dx), j0: Math.floor((Wdom / 2 - D * 0.9) / dx), j1: Math.floor((Wdom / 2 + D * 0.9) / dx) };
+  W.zone = zone;
   paintFacadesWind();
 }
 function respawn(i, anywhere) {
@@ -1150,6 +1169,7 @@ function lbmStep() {
 }
 function windFrame() {
   if (!W) return;
+  if (W.gpu) { gpuWindFrame(); return; }
   if (W.running) {
     const t0 = performance.now();
     for (let s = 0; s < W.spf; s++) {
@@ -1238,8 +1258,250 @@ function paintFacadesWind() {
   for (let i = nb; i < N; i++) { const t = nb + (i - nb) * 2; setTriColor(arr, t, 220, 214, 198, ga); setTriColor(arr, t + 1, 220, 214, 198, ga); }
   anaMesh.geometry.attributes.color.needsUpdate = true;
 }
+
+/* ================= wind on the graphics card (D2Q9 lattice Boltzmann, Smagorinsky LES) ================= */
+function gpuWindOK() {
+  try { return renderer.capabilities.isWebGL2 && !!renderer.extensions.get('EXT_color_buffer_float'); } catch (e) { return false; }
+}
+const LBM_VS = `#version 300 es
+in vec3 position; in vec2 uv; out vec2 vUv;
+void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const LBM_FS = `#version 300 es
+precision highp float; precision highp sampler2D; precision highp int;
+uniform sampler2D tA, tB, tC, tMask;
+uniform ivec2 res; uniform float u0, tau0, cs2; uniform int init;
+layout(location = 0) out vec4 oC;   // f8, ux, uy, rho
+layout(location = 1) out vec4 oA;   // f0..f3
+layout(location = 2) out vec4 oB;   // f4..f7
+const ivec2 E[9] = ivec2[9](ivec2(0,0), ivec2(1,0), ivec2(0,1), ivec2(-1,0), ivec2(0,-1), ivec2(1,1), ivec2(-1,1), ivec2(-1,-1), ivec2(1,-1));
+const float WT[9] = float[9](4.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/9.0, 1.0/36.0, 1.0/36.0, 1.0/36.0, 1.0/36.0);
+const int OPP[9] = int[9](0, 3, 4, 1, 2, 7, 8, 5, 6);
+float getF(ivec2 c, int k) {
+  if (k < 4) return texelFetch(tA, c, 0)[k];
+  if (k < 8) return texelFetch(tB, c, 0)[k - 4];
+  return texelFetch(tC, c, 0).x;
+}
+float feq(int k, float rho, vec2 u) {
+  float eu = dot(vec2(E[k]), u);
+  return WT[k] * rho * (1.0 + 3.0 * eu + 4.5 * eu * eu - 1.5 * dot(u, u));
+}
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec2 uin = vec2(u0, 0.0);
+  float f[9];
+  if (init == 1 || c.x == 0) {
+    for (int k = 0; k < 9; k++) f[k] = feq(k, 1.0, uin);
+    oA = vec4(f[0], f[1], f[2], f[3]); oB = vec4(f[4], f[5], f[6], f[7]); oC = vec4(f[8], uin, 1.0);
+    return;
+  }
+  if (texelFetch(tMask, c, 0).r > 0.5) { oA = vec4(0.0); oB = vec4(0.0); oC = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  for (int k = 0; k < 9; k++) {
+    ivec2 s = c - E[k];
+    s.y = (s.y + res.y) % res.y;
+    if (s.x < 0) f[k] = feq(k, 1.0, uin);
+    else if (s.x >= res.x) f[k] = getF(c, k);
+    else if (texelFetch(tMask, s, 0).r > 0.5) f[k] = getF(c, OPP[k]);
+    else f[k] = getF(s, k);
+  }
+  float rho = 0.0; vec2 u = vec2(0.0);
+  for (int k = 0; k < 9; k++) { rho += f[k]; u += f[k] * vec2(E[k]); }
+  u /= rho;
+  float sp = length(u); if (sp > 0.3) u *= 0.3 / sp;
+  float fe[9]; float pxx = 0.0, pxy = 0.0, pyy = 0.0;
+  for (int k = 0; k < 9; k++) {
+    fe[k] = feq(k, rho, u);
+    float d = f[k] - fe[k]; vec2 e = vec2(E[k]);
+    pxx += d * e.x * e.x; pxy += d * e.x * e.y; pyy += d * e.y * e.y;
+  }
+  float Q = sqrt(pxx * pxx + 2.0 * pxy * pxy + pyy * pyy);
+  float tau = 0.5 * (tau0 + sqrt(tau0 * tau0 + 18.0 * 1.41421356 * cs2 * Q / rho));
+  for (int k = 0; k < 9; k++) f[k] -= (f[k] - fe[k]) / tau;
+  oA = vec4(f[0], f[1], f[2], f[3]); oB = vec4(f[4], f[5], f[6], f[7]); oC = vec4(f[8], u, rho);
+}`;
+// running sum of speed for the time-averaged view
+const AVG_FS = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D tC, tPrev; out vec4 o;
+void main(){ ivec2 c = ivec2(gl_FragCoord.xy); o = vec4(texelFetch(tPrev, c, 0).r + length(texelFetch(tC, c, 0).yz), 0.0, 0.0, 1.0); }`;
+// coarse copy (speed, mask) for particles and stats on the CPU
+const DOWN_FS = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D tC, tMask, tAvg; uniform int ds; uniform float avgN; out vec4 o;
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy) * ds + ds / 2;
+  vec4 v = texelFetch(tC, c, 0);
+  float a = avgN > 0.0 ? texelFetch(tAvg, c, 0).r / avgN : length(v.yz);
+  o = vec4(v.y, v.z, texelFetch(tMask, c, 0).r, a);
+}`;
+function palUniform() { return PAL.map(([r, g, b]) => new THREE.Vector3(r / 255, g / 255, b / 255)); }
+const SHOW_VS = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SHOW_FS = `uniform sampler2D tC, tMask, tAvg; uniform float u0, avgN, opacity; uniform vec3 pal[10]; varying vec2 vUv;
+void main(){
+  if (texture2D(tMask, vUv).r > 0.5) { gl_FragColor = vec4(0.275, 0.322, 0.357, 1.0); return; }
+  float s = (avgN > 0.0 ? texture2D(tAvg, vUv).r / avgN : length(texture2D(tC, vUv).yz)) / u0 / 1.5;
+  float t = clamp(s, 0.0, 1.0) * 9.0; int i = int(min(floor(t), 8.0)); float fr = t - float(i);
+  vec3 col = vec3(0.0);
+  for (int k = 0; k < 9; k++) if (k == i) col = mix(pal[k], pal[k + 1], fr);
+  gl_FragColor = vec4(col, opacity);
+}`;
+function setupWindGPU(g) {
+  const { nx, ny, solid } = g;
+  const rtOpts = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false };
+  const mk = () => new THREE.WebGLMultipleRenderTargets(nx, ny, 3, rtOpts);
+  const rt = [mk(), mk()];
+  const avg = [new THREE.WebGLRenderTarget(nx, ny, rtOpts), new THREE.WebGLRenderTarget(nx, ny, rtOpts)];
+  const ds = Math.max(1, Math.ceil(Math.max(nx, ny) / 320));
+  const sx = Math.floor(nx / ds), sy = Math.floor(ny / ds);
+  const down = new THREE.WebGLRenderTarget(sx, sy, rtOpts);
+  const maskData = new Uint8Array(nx * ny * 4);
+  for (let i = 0; i < nx * ny; i++) maskData[i * 4] = solid[i] ? 255 : 0;
+  const mask = new THREE.DataTexture(maskData, nx, ny, THREE.RGBAFormat, THREE.UnsignedByteType);
+  mask.minFilter = mask.magFilter = THREE.NearestFilter; mask.needsUpdate = true;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  const simScene = new THREE.Scene(); simScene.add(quad);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const u0 = 0.1;
+  const sim = new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, vertexShader: LBM_VS.replace('#version 300 es\n', ''), fragmentShader: LBM_FS.replace('#version 300 es\n', ''),
+    uniforms: { tA: { value: null }, tB: { value: null }, tC: { value: null }, tMask: { value: mask }, res: { value: new THREE.Vector2(nx, ny) }, u0: { value: u0 }, tau0: { value: 0.505 }, cs2: { value: 0.17 * 0.17 }, init: { value: 1 } }
+  });
+  const avgMat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: LBM_VS.replace('#version 300 es\n', ''), fragmentShader: AVG_FS.replace('#version 300 es\n', ''), uniforms: { tC: { value: null }, tPrev: { value: null } } });
+  const downMat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: LBM_VS.replace('#version 300 es\n', ''), fragmentShader: DOWN_FS.replace('#version 300 es\n', ''), uniforms: { tC: { value: null }, tMask: { value: mask }, tAvg: { value: null }, ds: { value: ds }, avgN: { value: 0 } } });
+  // plane showing the flow
+  const y = g.h + 0.02;
+  const corner = (a, b) => [g.Ox + g.fx * a + g.px * b, y, g.Oz + g.fz * a + g.pz * b];
+  const mkPlane = (yy) => {
+    const pg = new THREE.BufferGeometry();
+    const c = (a, b) => [g.Ox + g.fx * a + g.px * b, yy, g.Oz + g.fz * a + g.pz * b];
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...c(0, 0), ...c(g.L, 0), ...c(g.L, g.Wdom), ...c(0, 0), ...c(g.L, g.Wdom), ...c(0, g.Wdom)]), 3));
+    pg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2));
+    return pg;
+  };
+  const show = new THREE.ShaderMaterial({
+    vertexShader: SHOW_VS, fragmentShader: SHOW_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { tC: { value: null }, tMask: { value: mask }, tAvg: { value: null }, u0: { value: u0 }, avgN: { value: 0 }, opacity: { value: map.on ? 0.85 : 0.96 }, pal: { value: palUniform() } }
+  });
+  disposeObj(windMesh); disposeObj(windPart);
+  windMesh = new THREE.Mesh(mkPlane(y), show); windMesh.renderOrder = 2; scene.add(windMesh);
+  // particles drawn on a canvas laid over the flow
+  const pc = document.createElement('canvas'); pc.width = sx * 3; pc.height = sy * 3;
+  const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace;
+  windPart = new THREE.Mesh(mkPlane(y + 0.03), new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  windPart.renderOrder = 3; scene.add(windPart);
+  const NP = 2200;
+  W = {
+    gpu: true, nx, ny, dx: g.dx, solid, u0, rt, avg, down, mask, simScene, quad, cam, sim, avgMat, downMat, show, ds, sx, sy,
+    read: new Float32Array(sx * sy * 4), pc, ptex, ppx: new Float32Array(NP), ppy: new Float32Array(NP), page: new Float32Array(NP),
+    cur: 0, acur: 0, steps: 0, nAvg: 0, spf: 8, frames: 0, lastT: performance.now(), tAvgMs: 16,
+    fx: g.fx, fz: g.fz, px: g.px, pz: g.pz, Ox: g.Ox, Oz: g.Oz, L: g.L, Wdom: g.Wdom, D: g.D, speed: g.speed, h: g.h, from: g.from,
+    zone: { i0: Math.floor(g.zone.i0 / ds), i1: Math.ceil(g.zone.i1 / ds), j0: Math.floor(g.zone.j0 / ds), j1: Math.ceil(g.zone.j1 / ds) },
+    Uh: g.speed * Math.pow(Math.max(g.h, 1) / 10, 0.22), running: true, warm: Math.round(1.3 * nx / u0)
+  };
+  // initial state
+  gpuPass(sim, rt[0], 1); gpuPass(sim, rt[1], 1);
+  for (let i = 0; i < NP; i++) gpuRespawn(i, true);
+  paintFacadesWind();
+}
+function gpuPass(mat, target, init) {
+  const src = W.rt[W.cur], u = mat.uniforms;
+  // on the first passes nothing is read, so point the samplers away from the target being written
+  u.tA.value = init ? W.mask : src.texture[1]; u.tB.value = init ? W.mask : src.texture[2]; u.tC.value = init ? W.mask : src.texture[0];
+  u.init.value = init;
+  W.quad.material = mat;
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(target); renderer.render(W.simScene, W.cam); renderer.setRenderTarget(prev);
+}
+function gpuStep() {
+  const nxt = 1 - W.cur;
+  gpuPass(W.sim, W.rt[nxt], 0);
+  W.cur = nxt; W.steps++;
+  if (W.steps > W.warm) {
+    const a = W.avgMat; a.uniforms.tC.value = W.rt[W.cur].texture[0]; a.uniforms.tPrev.value = W.avg[W.acur].texture;
+    W.quad.material = a;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(W.avg[1 - W.acur]); renderer.render(W.simScene, W.cam); renderer.setRenderTarget(prev);
+    W.acur = 1 - W.acur; W.nAvg++;
+  }
+}
+function gpuRespawn(i, anywhere) {
+  const w = W;
+  for (let t = 0; t < 20; t++) {
+    const x = anywhere ? Math.random() * (w.sx - 2) + 1 : Math.random() * 3 + 1, y = Math.random() * (w.sy - 1);
+    const k = ((y | 0) * w.sx + (x | 0)) * 4;
+    if (!(w.read[k + 2] > 0.5)) { w.ppx[i] = x; w.ppy[i] = y; w.page[i] = Math.random() * 200; return; }
+  }
+}
+function gpuWindFrame() {
+  const w = W, now = performance.now();
+  w.tAvgMs = w.tAvgMs * 0.9 + (now - w.lastT) * 0.1; w.lastT = now;
+  if (w.running) {
+    for (let s = 0; s < w.spf; s++) gpuStep();
+    if (w.tAvgMs > 45 && w.spf > 2) w.spf--; else if (w.tAvgMs < 24 && w.spf < 60) w.spf++;
+  }
+  const useAvg = $('wAvg').checked && w.nAvg > 0;
+  w.show.uniforms.tC.value = w.rt[w.cur].texture[0];
+  w.show.uniforms.tAvg.value = w.avg[w.acur].texture;
+  w.show.uniforms.avgN.value = useAvg ? w.nAvg : 0;
+  w.show.uniforms.opacity.value = map.on ? 0.85 : 0.96;
+  w.frames++;
+  if (w.frames % 4 === 1) {
+    const d = w.downMat;
+    d.uniforms.tC.value = w.rt[w.cur].texture[0]; d.uniforms.tAvg.value = w.avg[w.acur].texture; d.uniforms.avgN.value = useAvg ? w.nAvg : 0;
+    w.quad.material = d;
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(w.down); renderer.render(w.simScene, w.cam);
+    renderer.readRenderTargetPixels(w.down, 0, 0, w.sx, w.sy, w.read);
+    renderer.setRenderTarget(prev);
+    const mid = ((w.sy >> 1) * w.sx + 2) * 4;
+    if (!isFinite(w.read[mid])) { w.running = false; toast('The simulation became unstable. Try Fast detail or a different height.'); }
+    if (w.frames % 16 === 1) gpuStats();
+  }
+  gpuParticles();
+}
+function gpuParticles() {
+  const w = W, x = w.pc.getContext('2d');
+  if (!$('wPart').checked) { x.clearRect(0, 0, w.pc.width, w.pc.height); w.ptex.needsUpdate = true; return; }
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, 0, w.pc.width, w.pc.height);
+  x.globalCompositeOperation = 'source-over'; x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 1.2; x.beginPath();
+  const adv = w.running ? Math.max(2, w.spf) / w.ds : 0, H = w.pc.height;
+  for (let p = 0; p < w.ppx.length; p++) {
+    const px = w.ppx[p], py = w.ppy[p], k = ((py | 0) * w.sx + (px | 0)) * 4;
+    const nx = px + w.read[k] * adv, ny = py + w.read[k + 1] * adv;
+    w.page[p]++;
+    const kn = ((ny | 0) * w.sx + (nx | 0)) * 4;
+    if (nx < 0 || nx >= w.sx - 1 || ny < 0 || ny >= w.sy - 1 || w.read[kn + 2] > 0.5 || w.page[p] > 240) { gpuRespawn(p, Math.random() < 0.6); continue; }
+    x.moveTo(px * 3, H - py * 3); x.lineTo(nx * 3, H - ny * 3);
+    w.ppx[p] = nx; w.ppy[p] = ny;
+  }
+  x.stroke(); w.ptex.needsUpdate = true;
+}
+function gpuStats() {
+  const w = W, { zone, sx, sy, read, u0, Uh, ds, dx } = w;
+  let calm = 0, fast = 0, tot = 0, sum = 0;
+  for (let j = Math.max(0, zone.j0); j < Math.min(sy, zone.j1); j++) for (let i = Math.max(0, zone.i0); i < Math.min(sx, zone.i1); i++) {
+    const k = (j * sx + i) * 4; if (read[k + 2] > 0.5) continue;
+    const s = read[k + 3] / u0; tot++; sum += s; if (s < 0.5) calm++; else if (s > 1.2) fast++;
+  }
+  const a = (dx * ds) ** 2, prog = Math.min(1, w.steps / w.warm);
+  const avg = $('wAvg').checked && w.nAvg > 0;
+  $('resTitle').innerHTML = `<b style="color:var(--ink)">Wind at ${w.h} m</b> · from ${Math.round(w.from)}° at ${w.speed} m/s (10 m) · ${S.place}<br>` +
+    (prog < 1 ? `Flow still developing: ${Math.round(prog * 100)}%. Wait for 100% before reading results.` : `Around the building, ${avg ? 'time-averaged' : 'live'}:`) +
+    `<br><span style="color:var(--muted)">${w.nx} × ${w.ny} cells of ${dx.toFixed(1)} m · ${w.steps.toLocaleString()} steps</span>`;
+  $('stats').innerHTML = [
+    ['Free wind', `${Uh.toFixed(1)} m/s`],
+    ['Average', `${(sum / (tot || 1) * Uh).toFixed(1)} m/s`],
+    ['Still air', `${Math.round(calm * a).toLocaleString()} m²`, '< 50% of free wind'],
+    ['Gusty', `${Math.round(fast * a).toLocaleString()} m²`, '> 120% of free wind']
+  ].map(([n, v, hh]) => `<tr><td>${n}</td><td style="color:var(--muted)">${hh || ''}</td><td class="v">${v}</td></tr>`).join('');
+}
+function disposeWindGPU() {
+  const w = W; if (!w) return;
+  w.rt.forEach(r => r.dispose()); w.avg.forEach(r => r.dispose()); w.down.dispose(); w.mask.dispose();
+  w.sim.dispose(); w.avgMat.dispose(); w.downMat.dispose(); w.show.dispose(); w.ptex.dispose(); w.quad.geometry.dispose();
+}
+
 function stopWind() { if (W) W.running = false; }
-function clearWind() { W = null; disposeObj(windMesh); windMesh = null; }
+function clearWind() { if (W && W.gpu) disposeWindGPU(); W = null; disposeObj(windMesh); windMesh = null; disposeObj(windPart); windPart = null; }
 
 /* ================= sun mode & mode switching ================= */
 function updateSun() {
@@ -1285,8 +1547,8 @@ function refreshMode() {
   if (windMesh) windMesh.material.opacity = map.on ? 0.82 : 0.96;
   if (sunPathGroup) sunPathGroup.visible = m === 'sun' && $('sunpath').checked;
   sunLight.castShadow = m === 'sun';
-  if (m !== 'wind') { if (windMesh) windMesh.visible = false; }
-  else if (windMesh) windMesh.visible = true;
+  if (m !== 'wind') { if (windMesh) windMesh.visible = false; if (windPart) windPart.visible = false; }
+  else { if (windMesh) windMesh.visible = true; if (windPart) windPart.visible = true; }
   if (showRes) paintResult(results[m]);
   else if (m === 'wind' && W) {
     paintFacadesWind();
@@ -1781,7 +2043,7 @@ async function loadContext() {
   btn.disabled = false; btn.textContent = ctx.items.length ? 'Reload surrounding buildings' : 'Load surrounding buildings';
 }
 function finishContext(items, r) {
-  ctx.items = items; ctx.sel = -1;
+  ctx.items = items; ctx.sel = -1; ctx.radius = r;
   applyHeights();
   buildCtx(); rebuildAnalysisBvh(); refreshMode();
   $('ctxTools').hidden = false;

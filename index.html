@@ -178,7 +178,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label for="baseH">Ground level (m)<input id="baseH" type="number" step="0.1" value="0"></label>
           <label for="gOpacity">Ground results<input type="range" id="gOpacity" min="0.15" max="1" step="0.05" value="0.7"></label>
         </div>
-        <p class="hint">Left-drag to orbit, right-drag to pan, scroll to zoom. The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
+        <p class="hint">Left-drag to orbit, right-drag to pan, scroll to zoom. Unlocked: drag the model to move it, drag the orange ring to rotate (1° steps). The model's plan centre sits on the placed point. The map only loads when the tool is hosted on its own website.</p>
       </div>
       <label for="climate">Climate data
         <select id="climate"><option value="clear">Built-in: clear sky + typical monsoon winds</option><option value="epw">Weather file (EPW)…</option></select>
@@ -605,7 +605,59 @@ function buildDisplay() {
   sunLight.shadow.camera.near = 0.5; sunLight.shadow.camera.far = groundHalf * 8;
   sunLight.shadow.camera.updateProjectionMatrix();
   buildSunPath();
+  buildGumball();
+  showGumball();
 }
+
+/* ---- rotation gumball (shown when the model is unlocked on the map) ---- */
+const gum = { group: null, ring: null, spin: null, label: null, ctx: null, tex: null };
+function buildGumball() {
+  if (gum.group) { scene.remove(gum.group); gum.group.traverse(o => { o.geometry && o.geometry.dispose(); }); }
+  const sz = new THREE.Vector3(); bounds.getSize(sz);
+  const r = Math.max(4, Math.hypot(sz.x, sz.z) / 2 * 1.18);
+  const g = new THREE.Group(), y = 0.25;
+  const mat = new THREE.MeshBasicMaterial({ color: 0xe8892b, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+  gum.ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.93, r * 1.07, 128).rotateX(-Math.PI / 2), mat);
+  gum.ring.position.y = y; gum.ring.renderOrder = 3;
+  g.add(gum.ring);
+  // degree ticks: every 15°, longer at 90°
+  const tk = [];
+  for (let a = 0; a < 360; a += 15) {
+    const k = a % 90 === 0 ? 1.2 : 1.12, s1 = Math.sin(a * D2R), c1 = -Math.cos(a * D2R);
+    tk.push(new THREE.Vector3(s1 * r * 1.07, y, c1 * r * 1.07), new THREE.Vector3(s1 * r * k, y, c1 * r * k));
+  }
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tk), new THREE.LineBasicMaterial({ color: 0xe8892b })));
+  // handle that turns with the model (marks the model's own "north")
+  gum.spin = new THREE.Group();
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(r * 0.06, 20, 12), new THREE.MeshBasicMaterial({ color: 0xe8892b }));
+  knob.position.set(0, y, -r);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.05, r * 0.14, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  arrow.position.set(0, y + 0.05, -r * 0.84);
+  gum.spin.add(knob, arrow);
+  g.add(gum.spin);
+  // live angle label
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  gum.ctx = c.getContext('2d');
+  gum.tex = new THREE.CanvasTexture(c); gum.tex.colorSpace = THREE.SRGBColorSpace;
+  gum.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: gum.tex, depthTest: false }));
+  gum.label.scale.set(r * 0.9, r * 0.225, 1);
+  gum.label.position.set(0, y + r * 0.35, -r * 1.25);
+  gum.label.renderOrder = 4;
+  g.add(gum.label);
+  gum.group = g;
+  g.visible = false;
+  scene.add(g);
+  drawGumLabel(0);
+}
+function drawGumLabel(delta) {
+  const x = gum.ctx, n = ((S.north + delta) % 360 + 360) % 360;
+  x.clearRect(0, 0, 512, 128);
+  x.fillStyle = 'rgba(28,42,51,0.88)'; x.beginPath(); x.roundRect(8, 16, 496, 96, 20); x.fill();
+  x.fillStyle = '#fff'; x.font = '600 46px IBM Plex Mono, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(delta ? `${delta > 0 ? '+' : ''}${delta}°  →  ${n}°` : `Rotation ${n}°`, 256, 66);
+  gum.tex.needsUpdate = true;
+}
+function showGumball() { if (gum.group) gum.group.visible = map.on && !map.locked; }
 
 function makeLabel(txt, color = '#1c2a33') {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -1431,21 +1483,30 @@ async function createViewer() {
     setLocation(c.latitude * R2D, c.longitude * R2D, 'Placed on map', false);
   }, C.ScreenSpaceEventType.LEFT_CLICK);
   // ---- move / rotate the model by dragging (when unlocked)
-  const startDrag = rotate => e => {
-    if (map.locked || map.picking || !geom || !modelHit(e.position)) return;
+  const startDrag = rotateMod => e => {
+    if (map.locked || map.picking || !geom) return;
+    const onRing = gumballHit(e.position);
+    if (!onRing && !modelHit(e.position)) return;
     const g = dragPoint(e.position, map.enu, map.enuInv);
     if (!g) return;
-    map.drag = { rotate, e0: g[0], n0: g[1], enu0: C.Matrix4.clone(map.enu), enuInv0: C.Matrix4.clone(map.enuInv), ang: 0 };
+    map.drag = { rotate: onRing || rotateMod, e0: g[0], n0: g[1], enu0: C.Matrix4.clone(map.enu), enuInv0: C.Matrix4.clone(map.enuInv), deg: 0 };
     v.scene.screenSpaceCameraController.enableInputs = false;
   };
   const moveDrag = e => {
     const d = map.drag;
-    if (!d) { if (!map.locked && geom) v.canvas.style.cursor = modelHit(e.endPosition) ? 'move' : ''; return; }
+    if (!d) { if (!map.locked && geom) v.canvas.style.cursor = gumballHit(e.endPosition) ? 'grab' : modelHit(e.endPosition) ? 'move' : ''; return; }
     const g = dragPoint(e.endPosition, d.enu0, d.enuInv0);
     if (!g) return;
     if (d.rotate) {
-      d.ang = Math.atan2(g[1], g[0]) - Math.atan2(d.n0, d.e0);
-      [modelMesh, edgeLines, anaMesh, windMesh].forEach(o => o && (o.rotation.y = d.ang));
+      // anticlockwise radians -> clockwise whole degrees (snaps to 1°)
+      const raw = Math.atan2(g[1], g[0]) - Math.atan2(d.n0, d.e0);
+      const deg = ((Math.round(-raw * R2D) + 540) % 360) - 180;
+      if (deg !== d.deg) {
+        d.deg = deg;
+        [modelMesh, edgeLines, anaMesh, windMesh, gum.spin].forEach(o => o && (o.rotation.y = -deg * D2R));
+        drawGumLabel(deg);
+      }
+      v.canvas.style.cursor = 'grabbing';
     } else {
       const p = C.Matrix4.multiplyByPoint(d.enu0, new C.Cartesian3(g[0] - d.e0, g[1] - d.n0, 0), new C.Cartesian3());
       const c = C.Cartographic.fromCartesian(p);
@@ -1460,7 +1521,8 @@ async function createViewer() {
     v.scene.screenSpaceCameraController.enableInputs = true;
     if (d.rotate) {
       [modelMesh, edgeLines, anaMesh, windMesh].forEach(o => o && (o.rotation.y = 0));
-      if (Math.abs(d.ang) > 0.002) rotateModel(-d.ang * R2D);
+      if (d.deg) rotateModel(d.deg); else drawGumLabel(0);
+      v.canvas.style.cursor = '';
     } else {
       S.place = 'Placed on map'; $('island').value = 'custom'; updateInfo();
     }
@@ -1474,6 +1536,13 @@ async function createViewer() {
   map.viewer = v;
 }
 const _rc = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+function gumballHit(pos) {
+  if (!gum.group || !gum.group.visible) return false;
+  const cv = map.viewer.canvas;
+  _ndc.set(pos.x / cv.clientWidth * 2 - 1, -(pos.y / cv.clientHeight) * 2 + 1);
+  _rc.setFromCamera(_ndc, camera);
+  return _rc.intersectObjects([gum.ring, gum.spin], true).length > 0;
+}
 function modelHit(pos) {
   const cv = map.viewer.canvas;
   _ndc.set(pos.x / cv.clientWidth * 2 - 1, -(pos.y / cv.clientHeight) * 2 + 1);
@@ -1504,8 +1573,9 @@ function setLocked(locked) {
   $('lock').classList.toggle('picking', !locked);
   $('rotL').disabled = $('rotR').disabled = locked;
   edgeMat.color.set(locked ? 0x46525b : 0xe8892b); edgeMat.opacity = locked ? 0.5 : 0.95;
+  showGumball();
   if (map.viewer) map.viewer.canvas.style.cursor = '';
-  if (!locked) toast('Drag the model to move it. Hold Shift and drag to rotate it.');
+  if (!locked) toast('Drag the model to move it. Drag the orange ring to rotate it in 1° steps.');
 }
 async function setBasemap(kind) {
   const C = window.Cesium, v = map.viewer;

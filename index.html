@@ -355,7 +355,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
             <input type="range" id="wslice" min="0.5" max="60" step="0.5" value="1.5">
           </label>
           <label for="wview">Show
-            <select id="wview"><option value="both">Horizontal slice + vertical section</option><option value="h">Horizontal slice only</option><option value="v">Vertical section only</option></select>
+            <select id="wview"><option value="none">No slices: 3D flow lines only</option><option value="both">Horizontal slice + vertical section</option><option value="h">Horizontal slice only</option><option value="v">Vertical section only</option></select>
           </label>
         </div>
         <canvas id="rose" width="440" height="440" aria-label="Wind rose for the selected season"></canvas>
@@ -364,7 +364,7 @@ button.picking{background:var(--sun);border-color:var(--sun);color:#fff}
           <label class="inline" for="wAvg"><input type="checkbox" id="wAvg"> Time-averaged</label>
           <label class="inline" for="wPart"><input type="checkbox" id="wPart" checked> Flow particles</label>
         </div>
-        <p class="hint" id="wHint">3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. Drag the slice height to look at ground, upper floors or roof level, live. Indicative CFD for comparing options early in design.</p>
+        <p class="hint" id="wHint">3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. The flow lines move through that volume (over the roof, through openings, into the wake), coloured by speed. Add a slice to read speeds at one height; the slider also sets where the model is cut. Indicative CFD for comparing options early in design.</p>
       </div>
       </div>
     </section>
@@ -1546,7 +1546,8 @@ function paintFacadesWind() {
     setTriColor(arr, i, c[0], c[1], c[2]);
   }
   const ga = map.on ? 0 : 1;
-  for (let i = nb; i < N; i++) { const t = nb + (i - nb) * 2; setTriColor(arr, t, 220, 214, 198, ga); setTriColor(arr, t + 1, 220, 214, 198, ga); }
+  const gc = isDark() ? [46, 46, 50] : [206, 202, 196];   // neutral ground so the flow lines stand out
+  for (let i = nb; i < N; i++) { const t = nb + (i - nb) * 2; setTriColor(arr, t, gc[0], gc[1], gc[2], ga); setTriColor(arr, t + 1, gc[0], gc[1], gc[2], ga); }
   anaMesh.geometry.attributes.color.needsUpdate = true;
 }
 
@@ -1886,6 +1887,20 @@ void main(){
   float spd = avgN > 0.0 ? texelFetch(tAvg, t, 0).r / avgN : d.w;
   o = sol > 0.5 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(sx / rho, sy / rho, 0.0, spd);
 }`;
+// full-resolution velocity (ux, uy, uz, solid) for the 3D flow lines
+const L3_VEL = `precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D t0, t1, t2, t3, tMask;
+out vec4 o;
+void main(){
+  ivec2 t = ivec2(gl_FragCoord.xy);
+  vec4 a = texelFetch(t0, t, 0), b = texelFetch(t1, t, 0), c = texelFetch(t2, t, 0), d = texelFetch(t3, t, 0);
+  float rho = a.x + a.y + a.z + a.w + b.x + b.y + b.z + b.w + c.x + c.y + c.z + c.w + d.x + d.y + d.z;
+  float ux = a.y - a.z + b.w - c.x + c.y - c.z + c.w - d.x - d.y + d.z;
+  float uy = a.w - b.x + b.w - c.x + c.y - c.z - c.w + d.x + d.y - d.z;
+  float uz = b.y - b.z + b.w - c.x - c.y + c.z + c.w - d.x + d.y - d.z;
+  float sol = texelFetch(tMask, t, 0).r;
+  o = (sol > 0.5 || rho < 0.01) ? vec4(0.0, 0.0, 0.0, 1.0) : vec4(ux / rho, uy / rho, uz / rho, 0.0);
+}`;
 const L3_SHOW_VS = `in vec3 position; in vec2 uv; uniform mat4 projectionMatrix, modelViewMatrix; out vec2 vUv;
 void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 // mode 0: horizontal slice at 'layer' (uv = x, y); mode 1: vertical section at row 'row' (uv = x, z)
@@ -2021,6 +2036,16 @@ function setupWind3D() {
   const pGeo = hGeo.clone();
   windPart = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ map: ptex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   windPart.renderOrder = 3; scene.add(windPart);
+  // 3D flow lines: particles carried through the whole volume, drawn as fading streaks
+  const velRT = new THREE.WebGLRenderTarget(nx * TX, ny * TY, { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const velMat = raw(L3_VEL, { t0: { value: null }, t1: { value: null }, t2: { value: null }, t3: { value: null }, tMask: { value: mask } });
+  const NL = 2400, TR = 22;
+  const lGeo = new THREE.BufferGeometry();
+  lGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NL * (TR - 1) * 6), 3));
+  lGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NL * (TR - 1) * 8), 4));
+  const lines = new THREE.LineSegments(lGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+  lines.frustumCulled = false; lines.renderOrder = 4; windMesh.add(lines);
+  const kTop = Math.min(nz - 1, Math.ceil(Math.max(6, (bounds ? bounds.max.y : 6) * 2) / dx));
   const NP = 2200;
   const zoneC = { i0: Math.floor(g.bi - g.D * 0.9 / dx), i1: Math.ceil(g.bi + g.D * 1.3 / dx), j0: Math.floor(g.bj - g.D * 0.9 / dx), j1: Math.ceil(g.bj + g.D * 0.9 / dx) };
   W = {
@@ -2029,12 +2054,16 @@ function setupWind3D() {
     cur: 0, acur: 0, steps: 0, nAvg: 0, spf: 4, frames: 0, lastT: performance.now(), tAvgMs: 16, layer: 0,
     fx: g.fx, fz: g.fz, px: g.px, pz: g.pz, Ox: g.Ox, Oz: g.Oz, L: g.L, Wdom: g.Wdom, Hd: g.Hd, D: g.D, speed: g.speed, h: +$('wslice').value, from: g.from,
     zone: { i0: Math.floor(zoneC.i0 / ds), i1: Math.ceil(zoneC.i1 / ds), j0: Math.floor(zoneC.j0 / ds), j1: Math.ceil(zoneC.j1 / ds) },
-    Uh: g.speed, running: true, warm: Math.round(1.4 * nx / u0)
+    Uh: g.speed, running: true, warm: Math.round(1.4 * nx / u0),
+    lz: { i0: g.bi - g.D * 0.75 / dx, i1: g.bi + g.D * 0.95 / dx, j0: g.bj - g.D * 0.55 / dx, j1: g.bj + g.D * 0.55 / dx },
+    W2: nx * TX, H2: ny * TY, velRT, velMat, vel: new Float32Array(nx * TX * ny * TY * 4), velAt: -1, lines, NL, TR, kTop, zoneC,
+    lp: new Float32Array(NL * 3), lage: new Float32Array(NL), ltr: new Float32Array(NL * TR * 3), lhead: 0
   };
   $('wslice').max = Math.max(5, Math.floor(g.Hd * 0.9));
   set3DSlice(+$('wslice').value);
   pass3D(sim, rt[0], 1); pass3D(sim, rt[1], 1);
   for (let i = 0; i < NP; i++) gpuRespawn(i, true);
+  for (let i = 0; i < NL; i++) lineSpawn(i, true);
   apply3DView();
   paintFacadesWind();
 }
@@ -2071,7 +2100,9 @@ function set3DSlice(h) {
 function apply3DView() {
   if (!W || !W.gpu3d) return;
   const v = $('wview').value;
-  W.hMesh.visible = v !== 'v'; W.vMesh.visible = v !== 'h'; if (windPart) windPart.visible = v !== 'v';
+  W.hMesh.visible = v === 'both' || v === 'h'; W.vMesh.visible = v === 'both' || v === 'v';
+  W.lines.visible = $('wPart').checked;
+  if (windPart) windPart.visible = false;   // in 3D the particles are the flow lines
 }
 function gpu3dFrame() {
   const w = W, now = performance.now();
@@ -2096,7 +2127,72 @@ function gpu3dFrame() {
     if (bad) { w.running = false; toast('The 3D simulation became unstable. Try Fast detail or a smaller area.'); }
     if (w.frames % 16 === 1) gpu3dStats();
   }
-  gpuParticles();
+  lines3D();
+}
+function readVel() {
+  const w = W, m = w.velMat;
+  ['t0', 't1', 't2', 't3'].forEach((k, i) => m.uniforms[k].value = w.rt[w.cur].texture[i]);
+  w.quad.material = m;
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(w.velRT); renderer.render(w.simScene, w.cam);
+  renderer.readRenderTargetPixels(w.velRT, 0, 0, w.W2, w.H2, w.vel);
+  renderer.setRenderTarget(prev);
+  w.velAt = w.steps;
+}
+// velocity at a point in cell units (trilinear); null inside a solid or outside the domain
+function velAt(x, y, z) {
+  const w = W, { nx, ny, nz, TX, W2, vel } = w;
+  if (x < 0.5 || y < 0.5 || z < 0.5 || x > nx - 1.5 || y > ny - 1.5 || z > nz - 1.5) return null;
+  const i = Math.floor(x - 0.5), j = Math.floor(y - 0.5), k = Math.floor(z - 0.5), fx = x - 0.5 - i, fy = y - 0.5 - j, fz = z - 0.5 - k;
+  let ux = 0, uy = 0, uz = 0, sol = 0;
+  for (let c = 0; c < 8; c++) {
+    const di = c & 1, dj = (c >> 1) & 1, dk = c >> 2, kk = k + dk;
+    const wt = (di ? fx : 1 - fx) * (dj ? fy : 1 - fy) * (dk ? fz : 1 - fz);
+    const q = (((Math.floor(kk / TX) * ny) + j + dj) * W2 + (kk % TX) * nx + i + di) * 4;
+    ux += vel[q] * wt; uy += vel[q + 1] * wt; uz += vel[q + 2] * wt; sol += vel[q + 3] * wt;
+  }
+  return sol > 0.5 ? null : [ux, uy, uz];
+}
+function lineSpawn(p, anywhere) {
+  const w = W, z = w.lz;
+  for (let t = 0; t < 6; t++) {
+    const x = anywhere || Math.random() < 0.4 ? z.i0 + Math.random() * (z.i1 - z.i0) : z.i0 + Math.random() * 3;
+    const y = z.j0 + Math.random() * (z.j1 - z.j0), zz = 0.6 + Math.pow(Math.random(), 1.6) * w.kTop;
+    if (w.velAt >= 0 && !velAt(x, y, zz)) continue;
+    w.lp[p * 3] = x; w.lp[p * 3 + 1] = y; w.lp[p * 3 + 2] = zz; w.lage[p] = anywhere ? Math.random() * 150 : 0;
+    for (let k = 0; k < w.TR; k++) { const q = (p * w.TR + k) * 3; w.ltr[q] = x; w.ltr[q + 1] = y; w.ltr[q + 2] = zz; }
+    return;
+  }
+}
+function lines3D() {
+  const w = W;
+  if (!$('wPart').checked) { w.lines.visible = false; return; }
+  w.lines.visible = true;
+  if (w.velAt < 0 || (w.running && w.steps - w.velAt > 240)) readVel();
+  const { NL, TR, lp, ltr, lage, lz: z, dx, u0, fx, fz, px, pz, Ox, Oz } = w;
+  const adv = 4, head = w.lhead = (w.lhead + 1) % TR;
+  const pos = w.lines.geometry.attributes.position.array, col = w.lines.geometry.attributes.color.array;
+  const vmax = 1.5, dk = isDark();
+  for (let p = 0; p < NL; p++) {
+    let x = lp[p * 3], y = lp[p * 3 + 1], zz = lp[p * 3 + 2];
+    const u = velAt(x, y, zz);
+    lage[p]++;
+    if (!u || lage[p] > 320 || x > z.i1 + 10 || y < z.j0 - 10 || y > z.j1 + 10 || zz > w.nz - 2) { lineSpawn(p, false); continue; }
+    x += u[0] * adv; y += u[1] * adv; zz = Math.max(0.55, zz + u[2] * adv);
+    lp[p * 3] = x; lp[p * 3 + 1] = y; lp[p * 3 + 2] = zz;
+    const q = (p * TR + head) * 3; ltr[q] = x; ltr[q + 1] = y; ltr[q + 2] = zz;
+    const [r, g, b] = palRGB(Math.hypot(u[0], u[1], u[2]) / u0 / vmax);
+    for (let s = 0; s < TR - 1; s++) {
+      const a0 = (head - s + TR) % TR, a1 = (head - s - 1 + TR) % TR, o = p * (TR - 1) + s;
+      for (let e = 0; e < 2; e++) {
+        const t = (p * TR + (e ? a1 : a0)) * 3, ci = ltr[t] * dx, cj = ltr[t + 1] * dx;
+        pos[o * 6 + e * 3] = Ox + fx * ci + px * cj; pos[o * 6 + e * 3 + 1] = ltr[t + 2] * dx; pos[o * 6 + e * 3 + 2] = Oz + fz * ci + pz * cj;
+        const al = (1 - (s + e) / TR) * (dk ? 0.95 : 0.9);
+        col[o * 8 + e * 4] = r / 255; col[o * 8 + e * 4 + 1] = g / 255; col[o * 8 + e * 4 + 2] = b / 255; col[o * 8 + e * 4 + 3] = al;
+      }
+    }
+  }
+  w.lines.geometry.attributes.position.needsUpdate = true; w.lines.geometry.attributes.color.needsUpdate = true;
 }
 function gpu3dStats() {
   const w = W, { zone, sx, sy, read, u0, ds, dx } = w;
@@ -2120,14 +2216,15 @@ function gpu3dStats() {
 function dispose3D() {
   const w = W; if (!w) return;
   w.rt.forEach(r => r.dispose()); w.avg.forEach(r => r.dispose()); w.down.dispose(); w.mask.dispose();
-  [w.sim, w.avgMat, w.downMat, w.showH, w.showV].forEach(m => m.dispose()); w.ptex.dispose(); w.quad.geometry.dispose();
+  [w.sim, w.avgMat, w.downMat, w.showH, w.showV, w.velMat].forEach(m => m.dispose()); w.ptex.dispose(); w.quad.geometry.dispose();
+  w.velRT.dispose(); w.lines.geometry.dispose(); w.lines.material.dispose();
 }
 function syncWindUI() {
   const is3d = $('wmode').value === '3d';
   $('w3dCtl').classList.toggle('on', is3d);
   $('wh').closest('label').hidden = is3d;
   $('wHint').textContent = is3d
-    ? '3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. Drag the slice height to look at ground, upper floors or roof level, live. Indicative CFD for comparing options early in design.'
+    ? '3D: the wind is simulated in the whole volume around the buildings, with wind getting stronger with height. The flow lines move through that volume (over the roof, through openings, into the wake), coloured by speed. Add a slice to read speeds at one height; the slider also sets where the model is cut. Indicative CFD for comparing options early in design.'
     : 'Quick 2D: flow on one horizontal slice at the chosen height. Fast and works on phones, but air cannot pass over roofs. Indicative only.';
 }
 $('wmode').onchange = () => { syncWindUI(); if (W) { clearWind(); $('runW').textContent = 'Run wind simulation'; refreshMode(); } };
